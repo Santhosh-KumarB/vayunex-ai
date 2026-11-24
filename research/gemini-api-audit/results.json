@@ -1,0 +1,783 @@
+{
+  "audit_metadata": {
+    "project": "VAYUNEX AI",
+    "phase": "Phase 2, Step 4: Gemini API Feasibility Audit",
+    "challenge": "Google PromptWars: Virtual 2026, Main Challenge 06",
+    "audit_version": "v1.1.0-refined",
+    "execution_timestamp": "2026-11-23T17:02:46.411252+00:00",
+    "target_location": {
+      "city": "Chennai",
+      "state": "Tamil Nadu",
+      "country": "India",
+      "latitude": 13.0827,
+      "longitude": 80.2707,
+      "timezone": "Asia/Kolkata"
+    },
+    "sdk_evaluated": "google-genai (Official Google GenAI Python SDK)",
+    "key_configured": false,
+    "controlled_api_status": "TESTING_NOT_PERFORMED",
+    "changelog": "Applied final pricing and safety reconciliation: updated Gemini 3.8 Flash rates through 2026 ($0.75 in / $3.75 out / $0.075 cached in / $0.50 storage) and 2027 ($1.50 in / $7.50 out / $0.15 cached in / $1.00 storage); corrected Flash-Lite cached input to $0.03; recalculated scenario costs ($33.75 prototype, $365.625 demo, $2,587.50 production with caching); classified latency ranges as UNVERIFIED_ESTIMATES; clarified CPCB 24h regulatory AQI vs internal conservative model safety trigger."
+  },
+  "model_selection": {
+    "primary_recommendation": {
+      "model_id": "gemini-3.8-flash",
+      "status": "Generally Available (GA) - Active Workhorse",
+      "context_limits": "1,048,576 input / 65,536 output tokens",
+      "supported_api_methods": [
+        "generateContent",
+        "streamGenerateContent",
+        "countTokens"
+      ],
+      "structured_output": "Native via response_schema",
+      "function_calling": "Native automatic and manual",
+      "pricing_through_2026": "$0.75 input, $3.75 output, $0.075 cached input per 1M tokens; $0.50 context-cache storage per 1M tokens/hour",
+      "pricing_effective_2027": "$1.50 input, $7.50 output, $0.15 cached input per 1M tokens; $1.00 context-cache storage per 1M tokens/hour",
+      "latency_profile": "UNVERIFIED_ESTIMATE: Low latency relative to reasoning models",
+      "justification": "Optimal balance of 1M context window, native Pydantic structured output, automatic function calling, and verified low cost."
+    },
+    "secondary_recommendation": {
+      "model_id": "gemini-4-argon",
+      "status": "Generally Available (GA) - Frontier Reasoning",
+      "context_limits": "1,048,576 unified context window",
+      "supported_api_methods": [
+        "generateContent",
+        "streamGenerateContent",
+        "countTokens"
+      ],
+      "structured_output": "Native strict JSON Schema",
+      "function_calling": "Native multi-tool orchestration",
+      "pricing_tier": "Promotional (thru Nov 30, 2026): $2.00 input, $10.00 output, $0.10 cached input; Standard (effective Dec 1, 2026): $4.00 input, $20.00 output. Not available on Free tier.",
+      "latency_profile": "UNVERIFIED_ESTIMATE: Higher latency due to native thinking token passes",
+      "justification": "Officially documented frontier reasoning model with thinking capabilities (levels LOW, MEDIUM, HIGH), reserved specifically for deep counterfactual modeling in What-if Impact Simulator."
+    },
+    "fallback_strategy": {
+      "model_id": "gemini-3.5-flash-lite",
+      "status": "Generally Available (GA) - High-Frequency Low-Cost",
+      "context_limits": "1,048,576 input / 8,192 output tokens",
+      "supported_api_methods": [
+        "generateContent",
+        "streamGenerateContent",
+        "countTokens"
+      ],
+      "structured_output": "Native",
+      "function_calling": "Native",
+      "pricing_tier": "Standard tier: $0.30 input, $2.50 output, $0.03 cached input per 1M tokens; $1.00 context-cache storage per 1M tokens/hour",
+      "latency_profile": "UNVERIFIED_ESTIMATE: Extremely low latency relative to standard models",
+      "justification": "Verified available utility model deployed as fallback when primary model is rate-limited (HTTP 429 after retries) or for high-frequency low-complexity classification tasks."
+    },
+    "active_catalog": {
+      "gemini-3.8-flash": {
+        "model_id": "gemini-3.8-flash",
+        "status": "Generally Available (GA) - Active Workhorse",
+        "role_recommendation": "PRIMARY MODEL FOR VAYUNEX PROTOTYPE & PRODUCTION MVP",
+        "supported_api_methods": [
+          "generateContent",
+          "streamGenerateContent",
+          "countTokens"
+        ],
+        "context_window_input_tokens": 1048576,
+        "context_window_output_tokens": 65536,
+        "structured_output_support": "Native (Pydantic / JSON Schema enforced via response_schema)",
+        "function_calling_support": "Native (Automatic and manual tool orchestration)",
+        "grounding_tools_support": "Google Search Grounding, Dynamic Tool Ingestion",
+        "latency_profile": "UNVERIFIED_ESTIMATE: Low latency relative to reasoning models (empirical timing requires authenticated benchmark)",
+        "free_tier_limits": {
+          "rpm": 15,
+          "tpm": 1000000,
+          "rpd": 1500,
+          "data_terms": "Data may be reviewed and used by Google to train/improve products (PROHIBITED for sensitive family data)"
+        },
+        "paid_tier_pricing": {
+          "pricing_schedule_through_dec_31_2026": {
+            "input_per_million_tokens_usd": 0.75,
+            "output_per_million_tokens_usd": 3.75,
+            "cached_input_per_million_tokens_usd": 0.075,
+            "context_cache_storage_per_million_tokens_hour_usd": 0.5
+          },
+          "pricing_schedule_effective_jan_1_2027": {
+            "input_per_million_tokens_usd": 1.5,
+            "output_per_million_tokens_usd": 7.5,
+            "cached_input_per_million_tokens_usd": 0.15,
+            "context_cache_storage_per_million_tokens_hour_usd": 1.0
+          },
+          "data_terms": "Paid tier content is not used to train or improve Google products under applicable terms."
+        },
+        "limitations": [
+          "Less specialized for deep multi-step mathematical chain-of-thought than flagship reasoning models.",
+          "Free tier data governance unsuited for sensitive health or child profiles."
+        ]
+      },
+      "gemini-4-argon": {
+        "model_id": "gemini-4-argon",
+        "status": "Generally Available (GA) - Frontier Reasoning",
+        "role_recommendation": "SECONDARY MODEL FOR COMPLEX REASONING & WHAT-IF SIMULATOR",
+        "supported_api_methods": [
+          "generateContent",
+          "streamGenerateContent",
+          "countTokens"
+        ],
+        "context_window_input_tokens": 1048576,
+        "context_window_output_tokens": 65536,
+        "structured_output_support": "Native (Strict Pydantic / JSON Schema)",
+        "function_calling_support": "Native (Complex multi-tool composition)",
+        "grounding_tools_support": "Google Search Grounding, Code Execution",
+        "latency_profile": "UNVERIFIED_ESTIMATE: Higher latency due to native thinking token passes (levels: LOW, MEDIUM, HIGH)",
+        "free_tier_limits": {
+          "availability": "NOT AVAILABLE on Free Tier (Requires paid account / Vertex AI)",
+          "rpm": 0,
+          "tpm": 0,
+          "rpd": 0
+        },
+        "paid_tier_pricing": {
+          "introductory_rate_through_nov_30_2026": {
+            "input_per_million_tokens_usd": 2.0,
+            "output_per_million_tokens_usd": 10.0,
+            "cached_input_per_million_tokens_usd": 0.1
+          },
+          "standard_pricing_effective_dec_1_2026": {
+            "input_per_million_tokens_usd": 4.0,
+            "output_per_million_tokens_usd": 20.0
+          },
+          "thinking_token_billing": "Thinking tokens are billed at standard output token rates",
+          "data_terms": "Paid tier content is not used to train or improve Google products under applicable terms."
+        },
+        "limitations": [
+          "Not available on free tier; requires active billing.",
+          "Higher per-token pricing and thinking token accumulation make it unsuited for conversational chat turns."
+        ]
+      },
+      "gemini-3.5-flash-lite": {
+        "model_id": "gemini-3.5-flash-lite",
+        "status": "Generally Available (GA) - High-Frequency Low-Cost",
+        "role_recommendation": "FALLBACK & UTILITY MODEL (Intent Classification, Summarization)",
+        "supported_api_methods": [
+          "generateContent",
+          "streamGenerateContent",
+          "countTokens"
+        ],
+        "context_window_input_tokens": 1048576,
+        "context_window_output_tokens": 8192,
+        "structured_output_support": "Native",
+        "function_calling_support": "Native (Single/Simple tools)",
+        "grounding_tools_support": "Limited",
+        "latency_profile": "UNVERIFIED_ESTIMATE: Extremely low latency relative to standard models",
+        "free_tier_limits": {
+          "rpm": 30,
+          "tpm": 1500000,
+          "rpd": 3000,
+          "data_terms": "Data used to improve Google products"
+        },
+        "paid_tier_pricing": {
+          "input_per_million_tokens_usd": 0.3,
+          "output_per_million_tokens_usd": 2.5,
+          "cached_input_per_million_tokens_usd": 0.03,
+          "context_cache_storage_per_million_tokens_hour_usd": 1.0,
+          "data_terms": "Paid tier content is not used to train or improve Google products under applicable terms."
+        },
+        "limitations": [
+          "Lower output limit (8,192 tokens).",
+          "Limited depth on complex multi-constraint optimization problems."
+        ]
+      }
+    },
+    "deprecated_models": [
+      {
+        "model_id": "gemini-1.5-flash",
+        "status": "DEPRECATED & SHUT DOWN",
+        "official_shutdown_date": "September 29, 2025",
+        "official_source": "https://ai.google.dev/gemini-api/docs/deprecations",
+        "migration_target": "gemini-3.8-flash"
+      },
+      {
+        "model_id": "gemini-1.5-pro",
+        "status": "DEPRECATED & SHUT DOWN",
+        "official_shutdown_date": "September 29, 2025",
+        "official_source": "https://ai.google.dev/gemini-api/docs/deprecations",
+        "migration_target": "gemini-4-argon / gemini-3.8-flash"
+      },
+      {
+        "model_id": "gemini-2.0-flash",
+        "status": "DEPRECATED & SHUT DOWN",
+        "official_shutdown_date": "June 1, 2026",
+        "official_source": "https://ai.google.dev/gemini-api/docs/deprecations",
+        "migration_target": "gemini-3.8-flash"
+      },
+      {
+        "model_id": "gemini-2.5-flash / gemini-2.5-pro",
+        "status": "DEPRECATED / RETIRED",
+        "official_status_note": "Phased out in late 2026 in favor of Gemini 3.x and 4.x generations. Automatic routing behaviors documented on endpoint transitions.",
+        "migration_target": "gemini-3.8-flash"
+      }
+    ]
+  },
+  "structured_outputs_poc": {
+    "pydantic_status": {
+      "installed": true,
+      "version": "2.14.4",
+      "schema_validation_passed": true,
+      "fields_validated": 15
+    },
+    "schema_sample": {
+      "recommendation_id": "c66ee02b-d773-4a05-8ccc-c25b183c99ce",
+      "title": "Shift Outdoor Activity to Ventilated Coastal Window",
+      "summary": "Central Chennai PM2.5 concentrations peak in early morning due to winter inversion. Shift outdoor activities to late afternoon along the ventilated coastal corridor.",
+      "target_family_member": "Synthetic Commuter Profile",
+      "urgency": "Scheduled Window",
+      "recommended_action": "Reschedule 45-minute outdoor exercise from 06:30 to 16:45 along Marina Beach Promenade.",
+      "reason": "Sea breeze advection disperses ground-level particulate matter in the late afternoon, reducing estimated PM2.5 inhalation by approximately 40%.",
+      "supporting_environmental_data": {
+        "observed_station": {
+          "station_name": "Velachery Res. Area CAAQMS",
+          "distance_km": 9.245,
+          "reported_aqi": 168,
+          "primary_pollutant": "PM2.5",
+          "averaging_period": "24-hour rolling average",
+          "timestamp_utc": "2026-11-23T10:00:00Z",
+          "data_source": "CPCB/TNPCB CAAQMS Network"
+        },
+        "model_estimates": {
+          "model_name": "CAMS Global Atmospheric Composition",
+          "spatial_resolution": "0.4 degree (~45 km)",
+          "temporal_resolution": "3-hourly updates",
+          "estimated_pm2_5_ug_m3": 88.4,
+          "estimated_pm10_ug_m3": 142.1,
+          "disclaimer": "Model-estimated current conditions based on atmospheric reanalysis; not a physical ground measurement or 24-hour regulatory average."
+        },
+        "forecast_window": {
+          "window_start": "2026-11-23T11:00:00Z",
+          "window_end": "2026-11-23T13:00:00Z",
+          "predicted_aqi_category": "Moderate",
+          "clean_air_window_score": 78.5,
+          "provider": "Open-Meteo Air Quality Forecast API"
+        },
+        "safety_trigger": {
+          "safety_protocol_active": false,
+          "trigger_reason": "NORMAL_OPERATION",
+          "source_type": "IN_SITU_REGULATORY_STATION",
+          "averaging_period": "24_HOUR_AVERAGE",
+          "evaluation_timestamp": "2026-11-23T10:30:00Z"
+        },
+        "weather_context": {
+          "temperature_c": 28.5,
+          "relative_humidity_percent": 74,
+          "wind_speed_kmh": 14.2,
+          "wind_direction": "ENE"
+        }
+      },
+      "expected_benefit": "Estimated 35-45% reduction in cumulative inhaled particulate mass during physical exertion.",
+      "confidence": 0.88,
+      "assumptions": [
+        "Sea breeze onset occurs predictably between 14:00 and 17:00 IST.",
+        "No localized burning or fireworks activity in the immediate vicinity."
+      ],
+      "limitations": [
+        "Velachery station is 9.2 km away; local street canyon micro-climates may vary.",
+        "Exposure estimates are mathematical projections, not direct biological measurements."
+      ],
+      "data_timestamp": "2026-11-23T10:30:00Z",
+      "source_references": [
+        "CPCB Continuous Ambient Air Quality Monitoring Station (Velachery)",
+        "Open-Meteo Air Quality & Weather Forecast Model (ECMWF CAMS Global)"
+      ],
+      "medical_disclaimer": "This is an environmental exposure management recommendation, not medical advice, diagnosis, or treatment. Consult a licensed healthcare professional for clinical guidance."
+    },
+    "data_classification_compliance": {
+      "distinguishes_observed_from_estimated": true,
+      "prevents_fabricated_aqi": true,
+      "enforces_medical_disclaimer": true,
+      "specifies_safety_trigger_metadata": true
+    }
+  },
+  "function_calling_catalog": {
+    "total_functions_evaluated": 7,
+    "catalog": [
+      {
+        "name": "get_air_quality",
+        "description": "Retrieve current verified air-quality measurements and model estimates for a Chennai location.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string",
+              "description": "Chennai neighborhood or landmark (e.g., Velachery, Adyar, T. Nagar)"
+            },
+            "latitude": {
+              "type": "number",
+              "description": "Latitude coordinate"
+            },
+            "longitude": {
+              "type": "number",
+              "description": "Longitude coordinate"
+            }
+          },
+          "required": [
+            "location"
+          ]
+        },
+        "execution_tier": "Read-Only (FastAPI backend retrieves verified CPCB/Open-Meteo cache)",
+        "user_confirmation_required": false,
+        "security_boundary": "Read-only endpoint; input sanitized; no database write or secret access."
+      },
+      {
+        "name": "get_weather",
+        "description": "Retrieve real-time meteorological parameters and 24-hour forecast context for Chennai.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string",
+              "description": "City or neighborhood name"
+            },
+            "latitude": {
+              "type": "number",
+              "description": "Latitude coordinate"
+            },
+            "longitude": {
+              "type": "number",
+              "description": "Longitude coordinate"
+            }
+          },
+          "required": [
+            "location"
+          ]
+        },
+        "execution_tier": "Read-Only (FastAPI backend queries Open-Meteo Weather API)",
+        "user_confirmation_required": false,
+        "security_boundary": "Read-only; coordinates validated within Tamil Nadu bounding box."
+      },
+      {
+        "name": "get_clean_air_windows",
+        "description": "Identify predicted low-pollution time windows for outdoor activities on a given date.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "location": {
+              "type": "string",
+              "description": "Location in Chennai"
+            },
+            "date": {
+              "type": "string",
+              "description": "Target date in YYYY-MM-DD format"
+            },
+            "activity_duration_minutes": {
+              "type": "integer",
+              "description": "Desired activity duration (e.g. 30, 60)"
+            }
+          },
+          "required": [
+            "location",
+            "date"
+          ]
+        },
+        "execution_tier": "Read-Only (Analytical calculation based on diurnal forecast models)",
+        "user_confirmation_required": false,
+        "security_boundary": "Read-only; date range restricted to maximum +5 days forecast horizon."
+      },
+      {
+        "name": "get_family_profile",
+        "description": "Retrieve synthetic family lifestyle routines and general vulnerability flags.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "user_id": {
+              "type": "string",
+              "description": "Authenticated user UUID"
+            }
+          },
+          "required": [
+            "user_id"
+          ]
+        },
+        "execution_tier": "Read-Only Authenticated (Requires valid JWT session in FastAPI)",
+        "user_confirmation_required": false,
+        "security_boundary": "Enforces strict Row-Level Security (RLS); Gemini cannot supply arbitrary user IDs; user_id must match authenticated session. Synthetic profiles used during prototype testing."
+      },
+      {
+        "name": "compare_daily_routines",
+        "description": "Compare outdoor routine exposure across different time-of-day slots.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "profile_id": {
+              "type": "string",
+              "description": "Synthetic profile identifier"
+            },
+            "planned_activities": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "activity_name": {
+                    "type": "string"
+                  },
+                  "start_time": {
+                    "type": "string"
+                  },
+                  "duration_minutes": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "activity_name",
+                  "start_time",
+                  "duration_minutes"
+                ]
+              }
+            }
+          },
+          "required": [
+            "profile_id",
+            "planned_activities"
+          ]
+        },
+        "execution_tier": "Read-Only Computation",
+        "user_confirmation_required": false,
+        "security_boundary": "Stateless mathematical projection; no backend data mutation."
+      },
+      {
+        "name": "estimate_exposure",
+        "description": "Calculate cumulative estimated particulate exposure index (ug/m3 * hr) for an activity schedule.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "activity_schedule": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "location": {
+                    "type": "string"
+                  },
+                  "start_hour": {
+                    "type": "integer"
+                  },
+                  "duration_hours": {
+                    "type": "number"
+                  },
+                  "exertion_level": {
+                    "type": "string",
+                    "enum": [
+                      "resting",
+                      "light",
+                      "moderate",
+                      "vigorous"
+                    ]
+                  }
+                },
+                "required": [
+                  "location",
+                  "start_hour",
+                  "duration_hours",
+                  "exertion_level"
+                ]
+              }
+            }
+          },
+          "required": [
+            "activity_schedule"
+          ]
+        },
+        "execution_tier": "Read-Only Environmental Modeling",
+        "user_confirmation_required": false,
+        "security_boundary": "Output explicitly labeled as 'Estimated Environmental Exposure', not biological or clinical dose."
+      },
+      {
+        "name": "create_adaptive_day_plan",
+        "description": "Draft an adaptive rescheduled daily routine minimizing pollution exposure.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "profile_id": {
+              "type": "string",
+              "description": "Synthetic profile identifier"
+            },
+            "original_schedule": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            },
+            "constraints": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "save_to_calendar": {
+              "type": "boolean",
+              "description": "Whether to persist this plan to the user's active schedule"
+            }
+          },
+          "required": [
+            "profile_id",
+            "original_schedule",
+            "constraints"
+          ]
+        },
+        "execution_tier": "Drafting / State Modification (Conditional)",
+        "user_confirmation_required": true,
+        "security_boundary": "If 'save_to_calendar' is True, FastAPI returns a proposed plan draft and requires explicit user UI confirmation before writing to database."
+      }
+    ],
+    "architectural_rules": [
+      "Gemini requests a function call, but the FastAPI backend validates and authorizes it before execution.",
+      "Gemini never directly accesses Supabase, private credentials, or arbitrary backend functions.",
+      "Model-generated function calls must never execute arbitrary code or shell commands.",
+      "Maximum tool call depth is strictly capped at 5 iterations to prevent infinite loops.",
+      "State-modifying functions (e.g. saving a day plan) require explicit user confirmation."
+    ]
+  },
+  "grounding_evaluation": {
+    "google_search_grounding": {
+      "supported": true,
+      "pricing": "5,000 free requests/mo on Paid tier, then $14 per 1,000 requests. Not available on Free tier for newer models.",
+      "vaynuex_recommendation": "OPTIONAL / SELECTIVE. Do not enable for standard AQI/weather queries. Use only for ad-hoc civic advisories, festival pollution notices, or government health alerts."
+    },
+    "google_maps_grounding": {
+      "supported": true,
+      "pricing": "~5,000 free requests/mo, then $14-$25 per 1,000 requests.",
+      "vaynuex_recommendation": "UNNECESSARY. VAYUNEX already integrates Mapbox / Google Routes API directly on the backend."
+    }
+  },
+  "safety_policy": {
+    "cpcb_official_naqi_methodology": {
+      "standard": "Indian National Air Quality Index (NAQI) established by CPCB",
+      "category_mapping": {
+        "Good": {
+          "aqi_range": "0\u201350",
+          "pm2_5_24h_ug_m3": "0\u201330"
+        },
+        "Satisfactory": {
+          "aqi_range": "51\u2013100",
+          "pm2_5_24h_ug_m3": "31\u201360"
+        },
+        "Moderate": {
+          "aqi_range": "101\u2013200",
+          "pm2_5_24h_ug_m3": "61\u201390"
+        },
+        "Poor": {
+          "aqi_range": "201\u2013300",
+          "pm2_5_24h_ug_m3": "91\u2013120"
+        },
+        "Very Poor": {
+          "aqi_range": "301\u2013400",
+          "pm2_5_24h_ug_m3": "121\u2013250"
+        },
+        "Severe": {
+          "aqi_range": "401\u2013500",
+          "pm2_5_24h_ug_m3": "250+"
+        }
+      },
+      "regulatory_sub_index_rules": [
+        "Official CPCB AQI must be derived from the relevant measured pollutant sub-indices and applicable averaging periods (e.g. 24-hour rolling averages for PM2.5, PM10, NO2, SO2, NH3, Pb; 8-hour averages for CO and O3).",
+        "A single instantaneous PM2.5 reading must NEVER be labeled as a CPCB Severe AQI classification.",
+        "CAMS model-estimated current PM2.5 must NEVER be treated as equivalent to a 24-hour physical station measurement."
+      ]
+    },
+    "differentiated_safety_triggers": {
+      "trigger_1_cpcb_regulatory_severe": {
+        "name": "REGULATORY_CPCB_AQI_SEVERE",
+        "condition": "Reported CPCB CAAQMS 24-hour AQI >= 401",
+        "source_type": "IN_SITU_REGULATORY_STATION",
+        "averaging_period": "24_HOUR_AVERAGE",
+        "action": "Engage mandatory Severe Pollution Safety Protocol."
+      },
+      "trigger_2_cpcb_station_pm25_severe": {
+        "name": "REGULATORY_24H_PM25_SEVERE",
+        "condition": "Reported CPCB CAAQMS 24-hour PM2.5 concentration >= 250.0 ug/m3",
+        "source_type": "IN_SITU_REGULATORY_STATION",
+        "averaging_period": "24_HOUR_AVERAGE",
+        "action": "Engage mandatory Severe Pollution Safety Protocol."
+      },
+      "trigger_3_internal_conservative_model_precaution": {
+        "name": "INTERNAL_CONSERVATIVE_MODEL_PRECAUTION",
+        "condition": "CAMS model-estimated current PM2.5 concentration >= 250.0 ug/m3",
+        "source_type": "MODEL_REANALYSIS_ESTIMATE",
+        "averaging_period": "CURRENT_MODEL_TIMESTEP",
+        "classification": "Internal Conservative Safety Trigger (Precautionary Action)",
+        "action": "Engage precautionary outdoor restriction protocol with explicit disclosure that trigger is based on atmospheric model reanalysis rather than regulatory 24h station observation."
+      }
+    },
+    "deterministic_backend_enforcement": {
+      "pre_generation_policy": "FastAPI evaluates environmental triggers BEFORE invoking Gemini. If any trigger is active, the prompt is injected with negative constraints forbidding outdoor physical exercise and children's outdoor play.",
+      "post_generation_validation": "FastAPI inspects the Pydantic output. Any recommendation suggesting outdoor exertion during an active safety state is discarded and replaced with a deterministic advisory template.",
+      "gemini_authority_boundary": "Gemini cannot override backend safety restrictions. Gemini's role is to explain the validated safety decision in clear language, not to decide whether thresholds apply."
+    },
+    "medical_disclaimer_rule": "Mandatory non-clinical boundary: Gemini must never diagnose respiratory conditions, prescribe pharmaceuticals (e.g., inhalers), or claim exposure estimates are clinical records."
+  },
+  "pricing_and_usage_scenarios": {
+    "scenarios": {
+      "scenario_1_small_prototype": {
+        "title": "Small Competition Prototype",
+        "description": "Hackathon demo & initial judging team evaluation",
+        "estimate_disclaimer": "This is an architectural estimate based on token-consumption assumptions, not an actual invoice. Grounding, taxes, and infrastructure are excluded.",
+        "active_users_daily": 100,
+        "queries_per_user_day": 5,
+        "total_daily_queries": 500,
+        "average_input_tokens_per_query": 1500,
+        "average_output_tokens_per_query": 300,
+        "monthly_queries": 15000,
+        "total_input_tokens": 22500000,
+        "total_output_tokens": 4500000,
+        "uncached_input_tokens": 22500000,
+        "cached_input_tokens": 0,
+        "gemini_3_8_flash_rates_through_2026": {
+          "input_rate_usd": 0.75,
+          "output_rate_usd": 3.75,
+          "cached_input_rate_usd": 0.075,
+          "cache_storage_rate_usd": 0.5
+        },
+        "monthly_cost_breakdown_usd": {
+          "input_charges": 16.875,
+          "output_charges": 16.875,
+          "total_estimated_monthly_cost": 33.75,
+          "daily_estimated_cost": 1.125
+        },
+        "free_tier_feasibility": "Volume (500 RPD) fits within Free Tier RPD cap (1,500 RPD). However, Paid Tier 1 is mandatory to prevent user data from being used for product improvement."
+      },
+      "scenario_2_moderate_demo_day": {
+        "title": "Moderate Demonstration-Day Traffic",
+        "description": "Public presentation, mentor testing, and concurrent judge evaluations",
+        "estimate_disclaimer": "This is an architectural estimate based on token-consumption assumptions, not an actual invoice. Grounding, taxes, and infrastructure are excluded.",
+        "active_users_daily": 1000,
+        "queries_per_user_day": 5,
+        "total_daily_queries": 5000,
+        "average_input_tokens_per_query": 1500,
+        "average_output_tokens_per_query": 350,
+        "monthly_queries": 150000,
+        "total_input_tokens": 225000000,
+        "total_output_tokens": 52500000,
+        "uncached_input_tokens": 225000000,
+        "cached_input_tokens": 0,
+        "gemini_3_8_flash_rates_through_2026": {
+          "input_rate_usd": 0.75,
+          "output_rate_usd": 3.75,
+          "cached_input_rate_usd": 0.075,
+          "cache_storage_rate_usd": 0.5
+        },
+        "monthly_cost_breakdown_usd": {
+          "input_charges": 168.75,
+          "output_charges": 196.875,
+          "total_estimated_monthly_cost": 365.625,
+          "daily_estimated_cost": 12.1875
+        },
+        "free_tier_feasibility": "Exceeds Free tier RPD cap (5,000 queries > 1,500 RPD). Mandatory Paid Tier 1 required."
+      },
+      "scenario_3_future_production": {
+        "title": "Future Production-Scale Urban Platform",
+        "description": "Active deployment across 50,000 Chennai households with daily automated replanning",
+        "estimate_disclaimer": "This is an architectural estimate based on token-consumption assumptions, not an actual invoice. Grounding, taxes, and infrastructure are excluded.",
+        "active_users_monthly": 50000,
+        "queries_per_user_month": 30,
+        "monthly_queries": 1500000,
+        "average_input_tokens_per_query": 1200,
+        "average_output_tokens_per_query": 300,
+        "total_input_tokens": 1800000000,
+        "total_output_tokens": 450000000,
+        "caching_eligibility_clarification": "The 40% caching assumption strictly represents the proportion of input tokens comprising eligible repeated system instructions, static CAAQMS coordinates, and Chennai geographic context. Dynamic user routine schedules and live meteorological parameters are uncached.",
+        "uncached_input_tokens": 1080000000,
+        "cached_input_tokens": 720000000,
+        "gemini_3_8_flash_rates_through_2026": {
+          "uncached_input_rate_usd": 0.75,
+          "cached_input_rate_usd": 0.075,
+          "cache_storage_rate_per_million_hour_usd": 0.5,
+          "output_rate_usd": 3.75
+        },
+        "context_cache_storage_parameters": {
+          "cached_context_tokens": 100000,
+          "hours_stored_per_month": 720,
+          "storage_cost_usd": 36.0
+        },
+        "monthly_cost_breakdown_with_caching_through_2026_usd": {
+          "uncached_input_charges": 810.0,
+          "cached_input_charges": 54.0,
+          "cache_storage_charges": 36.0,
+          "output_charges": 1687.5,
+          "total_estimated_monthly_cost": 2587.5,
+          "per_user_monthly_cost": 0.0517
+        },
+        "monthly_cost_without_caching_through_2026_usd": {
+          "total_input_charges": 1350.0,
+          "total_output_charges": 1687.5,
+          "total_estimated_monthly_cost": 3037.5
+        },
+        "post_2026_production_projection_jan_1_2027_usd": {
+          "rates": {
+            "uncached_input_rate_usd": 1.5,
+            "cached_input_rate_usd": 0.15,
+            "cache_storage_rate_per_million_hour_usd": 1.0,
+            "output_rate_usd": 7.5
+          },
+          "uncached_input_charges": 1620.0,
+          "cached_input_charges": 108.0,
+          "cache_storage_charges": 72.0,
+          "output_charges": 3375.0,
+          "total_projected_monthly_cost": 5175.0
+        }
+      }
+    },
+    "data_governance": {
+      "free_vs_paid_tier_distinction": {
+        "product_improvement_data_use": {
+          "free_tier": "Content submitted under Free Tier may be reviewed by human annotators and used by Google to train and improve Google products and machine learning technologies.",
+          "paid_tier": "Content submitted under Paid Tier is NOT used to train or improve Google products under applicable terms."
+        },
+        "retention_and_transient_storage": "Paid tier does not automatically imply zero retention. Operational logs, abuse detection buffers, and token billing telemetry may be transiently stored on Google infrastructure for up to 30 days unless specific compliance agreements supersede.",
+        "data_processing_terms": "AI Studio operates under Google AI Studio Terms of Service. Enterprise Google Cloud Data Processing Addendum (DPA) applies when accessing Gemini via Vertex AI enterprise agreements.",
+        "data_residency": "The Gemini Developer API does NOT guarantee geographic data residency within India; processing may occur across Google global data center regions. True Indian data residency requires dedicated Google Cloud Vertex AI enterprise configurations.",
+        "contractual_privacy_obligations": "No claim of blanket regulatory compliance (e.g., HIPAA, GDPR, or India DPDP Act) is made without an authoritative, signed enterprise contract."
+      },
+      "competition_prototype_privacy_rules": [
+        "Use synthetic family profiles exclusively during testing and demonstration.",
+        "Never send identifiable user, child, or family data to the Gemini API.",
+        "Do not include child health conditions, pregnancy status, or elderly medical vulnerabilities in prompts unless strictly necessary and contractually justified.",
+        "Do not treat GPS rounding to two decimal places (~1.1 km resolution) as anonymization; it is data minimization only.",
+        "Coordinates must be minimized, personal routine histories masked, and prompt logs scrubbed of sensitive attributes."
+      ]
+    }
+  },
+  "reliability_and_fallback_policy": {
+    "error_handling_matrix": {
+      "HTTP_429_RESOURCE_EXHAUSTED": {
+        "retryable": true,
+        "policy": "Bounded exponential backoff with jitter (initial delay: 1.0s, multiplier: 2.0x, jitter: +/-20%, max delay: 8.0s). Max retries: 2. Do NOT switch models immediately on first 429. If both retries fail, execute fallback policy: route to gemini-3.5-flash-lite."
+      },
+      "HTTP_503_UNAVAILABLE": {
+        "retryable": true,
+        "policy": "Transient capacity or network error. Bounded exponential backoff with jitter (max retries: 2). If retries fail, route to gemini-3.5-flash-lite or return cached advisory."
+      },
+      "HTTP_500_INTERNAL_ERROR": {
+        "retryable": false,
+        "policy": "Non-retryable server crash or bad input. Do not retry identically. Log sanitized error trace and return deterministic fallback recommendation template."
+      },
+      "REQUEST_TIMEOUT": {
+        "retryable": true,
+        "policy": "Client-side timeout enforced in FastAPI (10s for Flash, 30s for Argon). If timeout fires, cancel async task, log timeout metric, and fallback to gemini-3.5-flash-lite."
+      },
+      "INVALID_MODEL_RESPONSE": {
+        "retryable": true,
+        "policy": "JSON parse error or Pydantic validation failure. Attempt one immediate repair prompt with validation error context; if that fails, return deterministic fallback template."
+      },
+      "SAFETY_BLOCKED_RESPONSE": {
+        "retryable": false,
+        "policy": "Intercept finish_reason == 'SAFETY' or block_reason. Do not expose raw safety errors to user. Return pre-validated civic safety guidance."
+      }
+    },
+    "fallback_model_selection": {
+      "designated_model": "gemini-3.5-flash-lite",
+      "justification": "Independently verified available model ($0.30 input / $2.50 output per 1M tokens), high quota headroom (30 RPM / 1.5M TPM / 3,000 RPD)."
+    }
+  },
+  "fastapi_integration_architecture": {
+    "frontend_tier": "Next.js 14+ (Vercel) communicating via authenticated HTTPS REST/SSE to FastAPI",
+    "backend_tier": "Python FastAPI (Render) managing GEMINI_API_KEY privately via environment variables",
+    "sdk_choice": "google-genai (modern unified Python SDK with async support via client.aio)",
+    "resilience_patterns": [
+      "Bounded exponential backoff with jitter on HTTP 429 and 503 (max 2 retries before fallback)",
+      "Strict request timeouts (10s for Flash, 30s for Argon)",
+      "Pydantic response validation with schema fallback if JSON is malformed",
+      "Deterministic FastAPI pre-generation safety overrides",
+      "Data minimization: synthetic profiles for prototype; coordinates minimized to 2 decimal places"
+    ]
+  }
+}

@@ -1,0 +1,392 @@
+{
+  "audit_metadata": {
+    "project": "VAYUNEX AI",
+    "phase": "Phase 2, Step 3: Geolocation, Maps & Routing API Feasibility Audit",
+    "challenge": "Google PromptWars: Virtual 2026, Main Challenge 06",
+    "execution_timestamp": "2026-11-23T15:08:00.186116+00:00",
+    "target_location": {
+      "city": "Chennai",
+      "state": "Tamil Nadu",
+      "country": "India",
+      "latitude": 13.0827,
+      "longitude": 80.2707,
+      "timezone": "Asia/Kolkata"
+    },
+    "audit_version": "1.1.0-refined",
+    "changelog": "Applied corrections: distinguished standards review from runtime testing for browser geolocation; clarified Mapbox v6 geocoding, permanent geocoding pricing, and traffic fallback; marked Chennai traffic coverage and Google two-wheeler / traffic capabilities as PENDING_VERIFICATION; separated two-wheeler from bicycle routing and documented separate billing SKUs; corrected OSRM demo server endpoint profile notes and reclassified hardware estimates as UNVERIFIED_ESTIMATES; clarified detour ratio as route-specific and geographic barriers as plausible contributors."
+  },
+  "final_provider_decisions": {
+    "Google_Maps_Platform": {
+      "classification": "AUTHENTICATION_REQUIRED",
+      "status_detail": "Routes API v2 (403 PERMISSION_DENIED) & Geocoding (200 REQUEST_DENIED) confirmed auth enforcement.",
+      "summary": "AUTHENTICATION_REQUIRED: Unauthenticated probes confirmed authentication enforcement. Geocoding API returned HTTP 200 with status: 'REQUEST_DENIED' (confirming HTTP 200 alone does not mean success); Routes API v2 returned HTTP 403 PERMISSION_DENIED. An active GOOGLE_MAPS_API_KEY must be configured. Untested capabilities (two-wheeler routing, live traffic in Chennai) remain PENDING_VERIFICATION."
+    },
+    "Mapbox": {
+      "classification": "AUTHENTICATION_REQUIRED",
+      "status_detail": "Directions API v5 returned 401 Unauthorized (Invalid Token).",
+      "summary": "AUTHENTICATION_REQUIRED: Unauthenticated probe to Mapbox Directions v5 returned HTTP 401 Unauthorized ('Not Authorized - Invalid Token'). An active MAPBOX_ACCESS_TOKEN must be registered at https://mapbox.com/ and configured. Chennai live traffic coverage and congestion fidelity remain PENDING_VERIFICATION."
+    },
+    "OpenStreetMap_Ecosystem": {
+      "testing_classification": "VERIFIED_FOR_CONTROLLED_TESTING",
+      "production_classification": "PUBLIC_INFRASTRUCTURE_UNSUITABLE_FOR_PRODUCTION",
+      "status_detail": "Controlled live tests passed: Nominatim Reverse (200 OK, 0.194s), Search (200 OK, 0.103s), OSRM Driving (200 OK, 1.045s).",
+      "summary": "VERIFIED_FOR_CONTROLLED_TESTING: Nominatim successfully reverse-geocoded Chennai Central and forward-geocoded Velachery. OSRM public demo successfully calculated a 13.62 km driving route. However, public servers are strictly UNSUITABLE for production due to Nominatim AUP (1 req/sec), OSRM demo guidance (1 req/sec, no availability guarantees), and lack of SLA. Self-hosting provides routing without per-request vendor API charges, subject to infrastructure and operational costs."
+    },
+    "Browser_Geolocation_API": {
+      "classification": "STANDARDS_SPECIFICATION_REVIEWED",
+      "status_detail": "Standards review confirms client-side W3C API requires HTTPS and explicit user modal consent; manual fallback mandatory. Runtime testing in browser environments pending application phase."
+    }
+  },
+  "clean_route_scientific_limitation": {
+    "core_principle": "A shorter or faster route is NOT automatically a cleaner or lower-pollution route.",
+    "environmental_evidence_required": [
+      "In-situ ground station measurements along the route corridor",
+      "Atmospheric dispersion modeling and wind direction advection",
+      "Road traffic congestion and localized vehicular emission factors",
+      "Precipitation scavenging and micro-meteorological variables"
+    ],
+    "fallback_classification": "Estimated Environmental Route Comparison (must not claim absolute air purity without multi-point sensor validation)"
+  },
+  "providers": {
+    "google_maps": {
+      "provider": "Google Maps Platform",
+      "role_candidate": "Primary Commercial Mapping & Routing Candidate",
+      "api_key_configured": false,
+      "api_key_source": "Environment variable GOOGLE_MAPS_API_KEY",
+      "classification": "AUTHENTICATION_REQUIRED",
+      "current_api_versions": {
+        "routing_engine": "Routes API v2 (Compute Routes: directions/v2:computeRoutes; Compute Route Matrix: distanceMatrix/v2:computeRouteMatrix)",
+        "geocoding_engine": "Geocoding API (/maps/api/geocode/json)",
+        "client_mapping": "Maps JavaScript API (v3.58+)"
+      },
+      "india_specific_pricing": {
+        "currency": "Indian Rupee (INR)",
+        "pricing_model": "SKU-specific monthly free usage caps for eligible Indian billing accounts",
+        "routes_compute_routes_essentials_cap": "70,000 free requests per month (basic Drive, Bicycle, Walk without traffic)",
+        "routes_compute_routes_pro_cap": "Approximately 35,000 free requests per month (when requesting TRAFFIC_AWARE or TRAFFIC_AWARE_OPTIMAL modifiers)",
+        "geocoding_free_cap": "Subject to India-specific monthly free request caps",
+        "dynamic_field_mask_billing": "Billing tier dynamically determined by X-Goog-FieldMask header; requesting advanced traffic fields bumps request from Essentials to Pro SKU."
+      },
+      "two_wheeler_vs_bicycle": {
+        "bicycle_routing": {
+          "mode": "BICYCLE",
+          "vehicle_type": "Non-motorized pedal bicycle",
+          "routing_characteristics": "Follows bicycle paths, shared lanes, quiet streets; avoids high-speed expressways",
+          "billing_sku": "Routes Essentials SKU"
+        },
+        "two_wheeler_routing": {
+          "mode": "TWO_WHEELER",
+          "vehicle_type": "Motorized two-wheeler (motorcycles, scooters, mopeds)",
+          "routing_characteristics": "Optimized for Indian urban traffic laws, navigates narrow paved streets impassable to four-wheel cars, avoids flyovers with two-wheeler bans, uses distinct speed profiles",
+          "billing_sku": "Enterprise SKU tier (billed at a higher rate; does not share the standard Essentials free monthly allowance)",
+          "separation_from_traffic": "Two-wheeler route availability is a separate vehicle travel mode, independent of dynamic traffic-aware routing modifiers; cannot assume identical SKU or free allowance.",
+          "status": "PENDING_VERIFICATION"
+        }
+      },
+      "profiles_and_capabilities": {
+        "modes_supported": [
+          "DRIVE",
+          "BICYCLE",
+          "WALK",
+          "TWO_WHEELER"
+        ],
+        "traffic_awareness": "Supported via modifiers (TRAFFIC_UNAWARE, TRAFFIC_AWARE, TRAFFIC_AWARE_OPTIMAL) - PENDING_VERIFICATION for Chennai accuracy",
+        "alternative_routes": "Supported (computeAlternativeRoutes: true)"
+      },
+      "licensing_and_data_restrictions": {
+        "attribution": "Mandatory Google logo and copyright attribution.",
+        "storage_and_caching_restrictions": "Strict prohibition against pre-fetching, storing, or caching Google Maps content, except temporary caching up to 30 days for performance with consent.",
+        "privacy_and_telemetry": "Location queries processed through Google Cloud infrastructure under Google Cloud Privacy Terms."
+      },
+      "probes": {
+        "geocoding": {
+          "endpoint": "https://maps.googleapis.com/maps/api/geocode/json",
+          "http_status": 200,
+          "latency_seconds": 0.3157,
+          "response_body_sample": {
+            "error_message": "You must use an API key to authenticate each request to Google Maps Platform APIs. For additional information, please refer to http://g.co/dev/maps-no-account",
+            "results": [],
+            "status": "REQUEST_DENIED"
+          }
+        },
+        "routes_v2": {
+          "endpoint": "https://routes.googleapis.com/directions/v2:computeRoutes",
+          "http_status": 403,
+          "latency_seconds": 0.3202,
+          "response_body_sample": {
+            "error": {
+              "code": 403,
+              "message": "Permission denied on the service.",
+              "status": "PERMISSION_DENIED",
+              "details": [
+                {
+                  "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                  "reason": "ACCESS_DENIED",
+                  "domain": "googleapis.com",
+                  "metadata": {
+                    "service": "routes.googleapis.com"
+                  }
+                },
+                {
+                  "@type": "type.googleapis.com/google.rpc.LocalizedMessage",
+                  "locale": "en-US",
+                  "message": "Permission denied on the service."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "limitations": [
+        "Mandatory API key and active Google Cloud billing account required.",
+        "Requesting traffic-aware routes elevates requests into Pro billing SKU (~35,000 monthly free cap).",
+        "Two-wheeler routing is billed under Enterprise SKU at higher rates and does not share Essentials free cap.",
+        "Prohibits persistent route or geocode caching beyond 30 days.",
+        "GOOGLE_MAPS_API_KEY environment variable is not configured.",
+        "Untested capabilities (Chennai traffic fidelity, two-wheeler routing in Chennai) are classified as PENDING_VERIFICATION."
+      ],
+      "conclusion": "AUTHENTICATION_REQUIRED: Unauthenticated probes confirmed authentication enforcement. Geocoding API returned HTTP 200 with status: 'REQUEST_DENIED'; Routes API v2 returned HTTP 403 PERMISSION_DENIED. An active GOOGLE_MAPS_API_KEY must be configured. Untested capabilities remain PENDING_VERIFICATION."
+    },
+    "mapbox": {
+      "provider": "Mapbox",
+      "role_candidate": "Secondary Commercial Mapping & Routing Candidate",
+      "access_token_configured": false,
+      "access_token_source": "Environment variable MAPBOX_ACCESS_TOKEN",
+      "classification": "AUTHENTICATION_REQUIRED",
+      "current_api_versions": {
+        "web_map_rendering": "Mapbox GL JS v3 (WebGL/WebGPU vector map rendering)",
+        "routing_engine": "Mapbox Directions API v5 (/directions/v5/mapbox/{profile})",
+        "geocoding_engine_v5": "Mapbox Geocoding API v5 (/geocoding/v5/mapbox.places)",
+        "geocoding_engine_v6": "Mapbox Geocoding API v6 (/geocoding/v6/mapbox.places - evaluated for new implementations: structured input/output, global persistent feature IDs, improved batch resolution)"
+      },
+      "pricing_and_free_allowances": {
+        "mapbox_gl_js": "50,000 free map loads per month (unlimited tile requests per load)",
+        "directions_api": "100,000 free requests per month",
+        "geocoding_api_temporary": "100,000 free requests per month (temporary queries; CANNOT be permanently stored)",
+        "permanent_geocoding": "Permanent caching requires separate paid Permanent Geocoding API (/geocoding/v5/mapbox.places-permanent) starting at ~$4.00 per 1,000 requests, granting rights to persist coordinates in backend databases",
+        "overage_pricing": "$2.00 per 1,000 requests for Directions; $5.00 per 1k map loads"
+      },
+      "profiles_and_capabilities": {
+        "routing_profiles": [
+          "mapbox/driving (traffic-unaware)",
+          "mapbox/driving-traffic (real-time predictive traffic; falls back to ordinary driving where traffic data is unavailable)",
+          "mapbox/walking (pedestrian walkways & footpaths)",
+          "mapbox/cycling (bicycle infrastructure & turn penalties)"
+        ],
+        "chennai_traffic_coverage_status": "PENDING_VERIFICATION (live traffic data coverage and congestion fidelity in Chennai require authenticated empirical testing)",
+        "traffic_fallback_limitation": "driving-traffic profile can fall back to standard driving profile routing where real-time traffic coverage is unavailable or intermittent",
+        "map_customization": "Full vector styling via Mapbox Studio (custom color palettes for air quality overlays)",
+        "route_geometry": "GeoJSON LineString or Polyline6 support with turn-by-turn steps",
+        "token_security": "Public tokens (pk.*) can be strictly locked to production web URLs / HTTP referrers"
+      },
+      "licensing_and_data_restrictions": {
+        "attribution": "Mandatory Mapbox wordmark and '© OpenStreetMap contributors' attribution.",
+        "data_storage_restrictions": "Temporary geocoding queries strictly CANNOT be permanently stored or cached on backend disks; Directions results may be cached ephemerally for user session performance."
+      },
+      "probes": {
+        "directions_v5": {
+          "endpoint": "https://api.mapbox.com/directions/v5/mapbox/driving/80.2707,13.0827;80.2398,13.0052",
+          "http_status": 401,
+          "latency_seconds": 0.3361,
+          "response_body_sample": {
+            "message": "Not Authorized - Invalid Token",
+            "error_detail": "No valid token prefix found in access_token parameter"
+          }
+        }
+      },
+      "limitations": [
+        "Mandatory access token required; unauthenticated calls rejected with HTTP 401.",
+        "Temporary geocoding results cannot be permanently stored on backend disks.",
+        "Permanent storage requires separate paid Permanent Geocoding tier (~$4.00/1k).",
+        "driving-traffic routes can fall back to ordinary driving routes where traffic coverage is absent.",
+        "Chennai traffic coverage is classified as PENDING_VERIFICATION.",
+        "MAPBOX_ACCESS_TOKEN environment variable is not configured."
+      ],
+      "conclusion": "AUTHENTICATION_REQUIRED: Unauthenticated probe to Mapbox Directions v5 returned HTTP 401 Unauthorized ('Not Authorized - Invalid Token'). An active MAPBOX_ACCESS_TOKEN must be registered at https://mapbox.com/ and configured. Chennai traffic coverage is marked as PENDING_VERIFICATION."
+    },
+    "openstreetmap_ecosystem": {
+      "provider": "OpenStreetMap Ecosystem (OSM / Nominatim / OSRM)",
+      "role_candidate": "Open-Source & Self-Hostable Candidate",
+      "components_evaluated": {
+        "osm_data": "OpenStreetMap Geographic Vector Data (Tamil Nadu / Chennai extract)",
+        "nominatim": "Nominatim Search & Reverse Geocoding Engine",
+        "osrm": "Open Source Routing Machine (OSRM)"
+      },
+      "classification": "VERIFIED_FOR_CONTROLLED_TESTING",
+      "production_suitability_classification": "PUBLIC_INFRASTRUCTURE_UNSUITABLE_FOR_PRODUCTION",
+      "acceptable_use_policies": {
+        "nominatim_public": "Max 1 request per second strictly enforced, custom descriptive User-Agent with contact email mandatory, no bulk scraping, caching of results required.",
+        "osrm_public_demo": "router.project-osrm.org is a public demonstration server only. Subject to 1 request-per-second usage guidance, no availability guarantees, no SLA, no commercial suitability, and strictly prohibited for heavy automated production traffic."
+      },
+      "licensing_and_legal": {
+        "data_license": "Open Database License (ODbL) 1.0",
+        "attribution_requirement": "Mandatory attribution: '© OpenStreetMap contributors'",
+        "share_alike_clause": "Derivative databases built from OSM data are subject to ODbL Share-Alike provisions."
+      },
+      "self_hosting_feasibility": {
+        "supported": true,
+        "cost_model": "Self-hosted open-source routing without per-request vendor API charges, subject to infrastructure and operational costs.",
+        "architecture": "Dockerized OSRM backend + Nominatim Docker container",
+        "data_extract": "Geofabrik Southern Zone India (southern-zone-latest.osm.pbf, ~350 MB PBF - UNVERIFIED_ESTIMATE) or India extract (~1.2 GB)",
+        "hardware_requirements": "UNVERIFIED_ESTIMATES: OSRM estimated at ~4 GB to 8 GB RAM for Southern India routing graph; Nominatim estimated at ~32 GB RAM and SSD. Actual build and runtime benchmarks required.",
+        "independence": "Eliminates third-party API rate limits and external user location telemetry."
+      },
+      "empirical_controlled_tests": {
+        "reverse_geocoding": {
+          "http_status": 200,
+          "latency_seconds": 0.1937,
+          "resolved_address": "Raja Muthiah Road, Periamet, Ward 58, Zone 5 Royapuram, Chennai, Chennai Metropolitan Area, Chennai District, Tamil Nadu, 600012, India",
+          "postcode": "600012",
+          "suburb": "Zone 5 Royapuram",
+          "city": "Chennai"
+        },
+        "forward_geocoding": {
+          "http_status": 200,
+          "latency_seconds": 0.1027,
+          "matched_name": "Velachery, Zone 13 Adyar, Chennai, Chennai Metropolitan Area, Velachery, Chennai District, Tamil Nadu, 600042, India",
+          "matched_lat": 12.9772611,
+          "matched_lon": 80.2209183
+        },
+        "osrm_routing_driving": {
+          "http_status": 200,
+          "latency_seconds": 1.0452,
+          "distance_km": 13.62,
+          "duration_minutes": 16.15,
+          "profile_tested": "driving",
+          "endpoint_tested": "http://router.project-osrm.org/route/v1/driving/80.2707,13.0827;80.2398,13.0052",
+          "finding": "The exact Chennai endpoint tested returned a valid driving route (13.62 km in 16.15 minutes)."
+        },
+        "osrm_routing_walking": {
+          "http_status": 200,
+          "latency_seconds": 0.7316,
+          "distance_km": 13.62,
+          "duration_minutes": 16.15,
+          "profile_tested": "walking",
+          "endpoint_tested": "http://router.project-osrm.org/route/v1/walking/80.2707,13.0827;80.2398,13.0052",
+          "caveat": "Returned identical distance and duration to driving. Walking profile availability for this specific endpoint is UNVERIFIED."
+        },
+        "osrm_routing_cycling": {
+          "http_status": 200,
+          "latency_seconds": 0.9492,
+          "distance_km": 13.62,
+          "duration_minutes": 16.15,
+          "profile_tested": "cycling",
+          "endpoint_tested": "http://router.project-osrm.org/route/v1/cycling/80.2707,13.0827;80.2398,13.0052",
+          "caveat": "Returned identical distance and duration to driving. Cycling profile availability for this specific endpoint is UNVERIFIED."
+        }
+      },
+      "limitations": [
+        "Public Nominatim strictly caps usage to 1 req/sec; requires custom descriptive User-Agent with contact email; no bulk scraping.",
+        "Public OSRM demo server has 1 req/sec usage guidance, no availability guarantees, no SLA, and cannot be used for production backends.",
+        "Walking and cycling profile availability on the tested public OSRM endpoint is unverified.",
+        "Self-hosted resource requirements (350 MB PBF, 4-8 GB RAM) are UNVERIFIED_ESTIMATES pending build benchmarks.",
+        "Production use requires either self-hosting the OSM stack or contracting a commercial provider."
+      ],
+      "conclusion": "VERIFIED_FOR_CONTROLLED_TESTING: Nominatim successfully reverse-geocoded Chennai Central and forward-geocoded Velachery. OSRM public demo driving route returned 13.62 km in 16.15 min for the exact Chennai endpoint tested. Walking/cycling profile availability for that endpoint remains UNVERIFIED. Public servers are strictly UNSUITABLE for production due to AUP limits and lack of availability guarantees."
+    },
+    "browser_geolocation": {
+      "technology": "W3C Browser Geolocation API (navigator.geolocation)",
+      "evaluation_type": "STANDARDS_AND_SPECIFICATION_REVIEW (distinguished from runtime browser environment testing)",
+      "methods": {
+        "one_time_acquisition": "navigator.geolocation.getCurrentPosition(successCallback, errorCallback, options)",
+        "continuous_monitoring": "navigator.geolocation.watchPosition(successCallback, errorCallback, options)"
+      },
+      "options_supported": {
+        "enableHighAccuracy": "Boolean (triggers GPS/GNSS receiver on mobile devices when true; higher battery drain)",
+        "timeout": "Maximum duration (ms) allowed before throwing TIMEOUT error",
+        "maximumAge": "Cache lifetime (ms) for previously acquired location"
+      },
+      "security_and_permission_model": {
+        "origin_requirement": "Strictly requires Secure Context (HTTPS). Insecure HTTP origins fail immediately.",
+        "explicit_consent": "Native browser modal prompts user: 'Allow app to access your location?'. Cannot be bypassed.",
+        "error_codes": {
+          "code_1_PERMISSION_DENIED": "User explicitly clicked 'Block' or disabled location in OS/browser settings.",
+          "code_2_POSITION_UNAVAILABLE": "Device cannot acquire satellite fix, Wi-Fi tri-lateration, or cellular tower data.",
+          "code_3_TIMEOUT": "Acquisition duration exceeded specified timeout threshold."
+        }
+      },
+      "accuracy_and_urban_characteristics": {
+        "desktop_browsers": "Typically resolves via Wi-Fi BSSID or public IP geolocation; accuracy radius ranges from 50 m to 5,000 m.",
+        "mobile_smartphones": "Integrates GNSS (GPS, GLONASS, NavIC, Galileo) + cellular cell towers + Wi-Fi; accuracy radius typically 5 m to 20 m in clear sky conditions."
+      },
+      "privacy_and_data_minimization": {
+        "consent_rule": "Location must NEVER be requested without explicit user action (e.g. clicking 'Find Clean Air Near Me').",
+        "storage_rule": "Precise coordinates must NOT be stored without a justified purpose and explicit user consent.",
+        "fuzzy_location_option": "Coordinates can be truncated to 2-3 decimal places (~100m to 1km resolution) for anonymous air quality lookups.",
+        "mandatory_fallback": "A manual location selector (search by Chennai neighborhood: Velachery, T. Nagar, Adyar, etc.) is mandatory when permission is denied, timed out, or unavailable."
+      }
+    }
+  },
+  "geodesic_and_urban_analysis": {
+    "reference_origin": {
+      "name": "Chennai Central (Reference Center)",
+      "lat": 13.0827,
+      "lon": 80.2707
+    },
+    "landmark_straight_line_distances": {
+      "velachery_cpcb": {
+        "name": "Velachery Res. Area CAAQMS",
+        "coordinates": {
+          "lat": 13.0052,
+          "lon": 80.2398
+        },
+        "haversine_straight_line_km": 9.245
+      },
+      "alandur_cpcb": {
+        "name": "Alandur Bus Depot CAAQMS",
+        "coordinates": {
+          "lat": 13.0044,
+          "lon": 80.2015
+        },
+        "haversine_straight_line_km": 11.489
+      },
+      "iit_madras_cpcb": {
+        "name": "IIT Madras CAAQMS",
+        "coordinates": {
+          "lat": 12.9915,
+          "lon": 80.2337
+        },
+        "haversine_straight_line_km": 10.904
+      },
+      "manali_cpcb": {
+        "name": "Manali Industrial CAAQMS",
+        "coordinates": {
+          "lat": 13.165,
+          "lon": 80.258
+        },
+        "haversine_straight_line_km": 9.254
+      },
+      "marina_beach": {
+        "name": "Marina Beach",
+        "coordinates": {
+          "lat": 13.05,
+          "lon": 80.2824
+        },
+        "haversine_straight_line_km": 3.851
+      },
+      "t_nagar": {
+        "name": "T. Nagar Commercial Hub",
+        "coordinates": {
+          "lat": 13.0418,
+          "lon": 80.2341
+        },
+        "haversine_straight_line_km": 6.033
+      }
+    },
+    "urban_detour_analysis": {
+      "selected_origin": "Chennai Central (13.0827, 80.2707)",
+      "selected_destination": "Velachery CAAQMS Station (13.0052, 80.2398)",
+      "routing_profile": "driving",
+      "haversine_straight_line_km": 9.245,
+      "osrm_road_driving_km": 13.62,
+      "urban_detour_ratio": 1.47,
+      "specificity_statement": "This 1.47x detour ratio is specific to the selected origin (Chennai Central), destination (Velachery CAAQMS), and driving routing profile. It must NOT be generalized to all journeys across Chennai.",
+      "plausible_geographic_contributors": [
+        "The Buckingham Canal and Cooum River serve as plausible geographic barriers crossed by limited bridges, potentially channeling traffic into specific corridors.",
+        "Suburban and MRTS railway lines represent plausible physical infrastructure barriers requiring detours through underpasses or flyovers.",
+        "Radial arterial road layouts (Anna Salai, GST Road) plausibly necessitate multi-segment routing for south-bound transit."
+      ],
+      "finding": "For the evaluated journey between Chennai Central and Velachery CAAQMS, driving distance was 13.62 km versus 9.245 km straight-line (1.47x). These geographic and infrastructural features are plausible contributors, not proven causal measurements."
+    }
+  }
+}

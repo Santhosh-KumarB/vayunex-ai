@@ -1,0 +1,406 @@
+{
+  "audit_metadata": {
+    "project": "VAYUNEX AI",
+    "phase": "Phase 2, Step 2: Weather & Forecast API Feasibility Audit",
+    "challenge": "Google PromptWars: Virtual 2026, Main Challenge 06",
+    "execution_timestamp": "2026-11-23T14:53:41.278686+00:00",
+    "audit_lifecycle_status": "EVIDENCE_CORRECTIONS_APPLIED",
+    "target_location": {
+      "city": "Chennai",
+      "state": "Tamil Nadu",
+      "country": "India",
+      "latitude": 13.0827,
+      "longitude": 80.2707,
+      "timezone": "Asia/Kolkata"
+    },
+    "changelog_entry": "Evidence corrections applied: Open-Meteo commercial licensing decoupled from CC BY 4.0 data rights; OpenWeather credit-card requirement revised to NOT_VERIFIED with free allowance separated from account rate limits; OpenWeather 4.0 modular timeline endpoints documented; WeatherAPI attribution revised to name/brand logo."
+  },
+  "data_classification_and_limitations": {
+    "categories": {
+      "physical_weather_station_observations": {
+        "definition": "Direct in-situ meteorological instrument readings (barometers, anemometers, hygrometers, rain gauges) operated by official meteorological agencies (e.g., India Meteorological Department - IMD stations at Chennai Meenambakkam or Nungambakkam).",
+        "representativeness": "Local station grounds and micro-environment. Proximity to user must be evaluated separately; station readings do not automatically represent the user's exact micro-climate exposure."
+      },
+      "model_estimated_current_weather_conditions": {
+        "definition": "Synthetic current weather states calculated by assimilating Numerical Weather Prediction (NWP) model outputs, radar, and satellite observations interpolated to the user's grid coordinates.",
+        "representativeness": "Grid cell average (~9 km to 25 km in Open-Meteo; ~500 m to 2 km in OpenWeather OWHL). Must never be conflated with physical ground station thermometer readings."
+      },
+      "atmospheric_weather_forecasts": {
+        "definition": "Forward-looking atmospheric simulations predicting temperature, pressure, wind velocity, humidity, and precipitation dynamics across future hours and days.",
+        "representativeness": "Grid cell atmospheric domain; subject to increasing forecast uncertainty over extended horizons."
+      }
+    },
+    "environmental_intelligence_context_rule": "CRITICAL CONTEXTUAL BOUNDARY: Weather parameters (wind speed, wind direction, relative humidity, atmospheric pressure, boundary layer height, precipitation) serve strictly as supporting environmental context for pollutant dispersion, transport, and deposition. Weather data alone does NOT constitute direct evidence of air pollution concentration or particulate matter exposure. High wind speeds do not guarantee clean air (they can advect regional dust or transport industrial plumes), and high humidity does not directly determine particulate concentrations."
+  },
+  "final_provider_decisions": {
+    "Open_Meteo": {
+      "classifications": [
+        "VERIFIED_FOR_TESTING",
+        "COMMERCIAL_ACCESS_REQUIRES_CONFIRMATION"
+      ],
+      "primary_classification": "VERIFIED_FOR_TESTING",
+      "commercial_status": "COMMERCIAL_ACCESS_REQUIRES_CONFIRMATION",
+      "http_status": 200,
+      "latency_s": 0.6831,
+      "summary": "VERIFIED_FOR_TESTING: Open-Meteo Weather Forecast API returned HTTP 200 OK (latency: 0.6831s) with 168 hourly forecast steps (7 days) and model-estimated current conditions across all 11 required variables with 0 null values. Hosted API is free for non-commercial use up to 10,000 calls/day. Commercial hosted access requires contacting Open-Meteo. CC BY 4.0 licenses the weather data with attribution, but does not grant hosted API commercial rights; AGPLv3 applies separately to source code."
+    },
+    "WeatherAPI": {
+      "classification": "AUTHENTICATION_REQUIRED",
+      "http_status": 401,
+      "latency_s": 0.426,
+      "summary": "AUTHENTICATION_REQUIRED: WeatherAPI.com API connectivity was confirmed (returned HTTP 401 Unauthorized as expected without credentials: code 1002 'API key is invalid or not provided'). Free tier offers 100,000 monthly calls and 3-day forecast with commercial use permitted. Free-plan users must credit WeatherAPI.com by name or brand logo as the source of the data. Live telemetry remains pending key provisioning."
+    },
+    "OpenWeather_OneCall_4": {
+      "classification": "AUTHENTICATION_REQUIRED",
+      "http_status": 401,
+      "latency_s": 0.2044,
+      "executed_probe": "GET https://api.openweathermap.org/data/4.0/onecall?lat=13.0827&lon=80.2707",
+      "payment_requirement_status": "NOT_VERIFIED",
+      "summary": "AUTHENTICATION_REQUIRED: Executed unauthenticated probe to OpenWeather One Call 4.0 gateway and confirmed HTTP 401 Unauthorized in 0.2044s. One Call 4.0 provides a first 1,000 free calls/day allowance, with additional calls at $0.0015 each; account rate limits are managed separately. Mandatory credit card registration is NOT_VERIFIED. Modular timeline endpoints remain unverified pending API key provisioning."
+    }
+  },
+  "providers": {
+    "open_meteo": {
+      "provider": "Open-Meteo (Weather Forecast API)",
+      "role_candidate": "Primary Weather Candidate (Public Forecast API)",
+      "target_location": {
+        "city": "Chennai",
+        "state": "Tamil Nadu",
+        "country": "India",
+        "latitude": 13.0827,
+        "longitude": 80.2707,
+        "timezone": "Asia/Kolkata"
+      },
+      "classifications": [
+        "VERIFIED_FOR_TESTING",
+        "COMMERCIAL_ACCESS_REQUIRES_CONFIRMATION"
+      ],
+      "endpoint": "https://api.open-meteo.com/v1/forecast",
+      "http_status": 200,
+      "latency_seconds": 0.6831,
+      "data_classification": {
+        "current_weather": "MODEL_ESTIMATED_CURRENT_CONDITIONS",
+        "forecast_weather": "ATMOSPHERIC_NUMERICAL_FORECAST",
+        "physical_station_observation": false
+      },
+      "meteorological_model_metadata": {
+        "primary_models": "Seamless multi-model blend combining ECMWF IFS (Integrated Forecasting System, ~9 km), NOAA GFS (~13-25 km), and DWD ICON (~13 km)",
+        "spatial_resolution": "Approximately 0.1° (~9 km to 11 km) via ECMWF IFS downscaling; global GFS/ICON domains ~13 km to 25 km",
+        "model_update_frequency": "ECMWF updates every 6-12 hours; NOAA GFS and DWD ICON update every 6 hours",
+        "api_output_intervals": {
+          "current_interval_seconds": 900,
+          "current_interval_description": "15-minute interpolated model state",
+          "hourly_forecast_interval": "1-hour output records"
+        }
+      },
+      "licensing_and_access_framework": {
+        "hosted_api_free_access": "Free hosted API access is restricted strictly to non-commercial use (up to 10,000 calls/day, ~600 calls/min soft limit).",
+        "hosted_api_commercial_access": "COMMERCIAL_ACCESS_REQUIRES_CONFIRMATION: Commercial use of the hosted cloud API is not included in the free tier and requires contacting Open-Meteo to obtain a commercial agreement/subscription via customer-api.open-meteo.com.",
+        "data_license": "Creative Commons Attribution 4.0 International (CC BY 4.0) governs the meteorological data output and requires attribution ('Weather data by Open-Meteo.com'). CC BY 4.0 does NOT grant automatic rights to hosted commercial cloud API infrastructure.",
+        "software_license": "GNU Affero General Public License v3 (AGPLv3) governs the backend open-source repository for self-hosted instances, distinct and independent from the data license.",
+        "api_key_required_for_testing": false
+      },
+      "model_estimated_current_conditions": {
+        "temperature_2m": {
+          "value": 25.7,
+          "unit": "°C",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "relative_humidity_2m": {
+          "value": 89,
+          "unit": "%",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "apparent_temperature": {
+          "value": 30.1,
+          "unit": "°C",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "precipitation": {
+          "value": 0.2,
+          "unit": "mm",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "wind_speed_10m": {
+          "value": 10.9,
+          "unit": "km/h",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "wind_direction_10m": {
+          "value": 56,
+          "unit": "°",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "wind_gusts_10m": {
+          "value": 23.0,
+          "unit": "km/h",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "surface_pressure": {
+          "value": 1014.7,
+          "unit": "hPa",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "cloud_cover": {
+          "value": 99,
+          "unit": "%",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        },
+        "visibility": {
+          "value": 3620.0,
+          "unit": "m",
+          "is_null": false,
+          "nature": "MODEL_ESTIMATE"
+        }
+      },
+      "current_units": {
+        "time": "iso8601",
+        "interval": "seconds",
+        "temperature_2m": "°C",
+        "relative_humidity_2m": "%",
+        "apparent_temperature": "°C",
+        "precipitation": "mm",
+        "wind_speed_10m": "km/h",
+        "wind_direction_10m": "°",
+        "wind_gusts_10m": "km/h",
+        "surface_pressure": "hPa",
+        "cloud_cover": "%",
+        "visibility": "m"
+      },
+      "hourly_forecast_summary": {
+        "forecast_hours_count": 168,
+        "forecast_days_horizon": 7.0,
+        "start_time": "2026-11-23T00:00",
+        "end_time": "2026-11-29T23:00",
+        "variable_metrics": {
+          "temperature_2m": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 24.1,
+            "max_value": 29.7,
+            "avg_value": 26.16
+          },
+          "relative_humidity_2m": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 69,
+            "max_value": 98,
+            "avg_value": 85.64
+          },
+          "apparent_temperature": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 27.3,
+            "max_value": 33.7,
+            "avg_value": 30.62
+          },
+          "precipitation_probability": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 4,
+            "max_value": 100,
+            "avg_value": 57.18
+          },
+          "precipitation": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 0.0,
+            "max_value": 4.8,
+            "avg_value": 0.35
+          },
+          "wind_speed_10m": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 0.9,
+            "max_value": 18.0,
+            "avg_value": 9.18
+          },
+          "wind_direction_10m": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 1,
+            "max_value": 357,
+            "avg_value": 71.64
+          },
+          "wind_gusts_10m": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 4.0,
+            "max_value": 45.7,
+            "avg_value": 23.4
+          },
+          "surface_pressure": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 1009.9,
+            "max_value": 1016.3,
+            "avg_value": 1013.5
+          },
+          "cloud_cover": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 10,
+            "max_value": 100,
+            "avg_value": 73.93
+          },
+          "visibility": {
+            "total_samples": 168,
+            "null_samples": 0,
+            "min_value": 640.0,
+            "max_value": 14520.0,
+            "avg_value": 6917.62
+          }
+        }
+      },
+      "missing_values_count": 0,
+      "limitations": [
+        "Current weather readings are model-derived estimations interpolated to a 15-minute interval, not in-situ physical readings from IMD/WMO airport weather stations.",
+        "Weather data serves as supporting environmental context for atmospheric dispersion and must never be interpreted as direct measurement of air pollution concentration.",
+        "Hourly forecast output records reflect mathematical interpolation across underlying NWP model execution cycles (6-12 hour model runs).",
+        "Commercial deployment requires separate confirmation and agreement with Open-Meteo."
+      ],
+      "resolved_grid_coordinates": {
+        "latitude": 13.110721,
+        "longitude": 80.2459,
+        "elevation_meters": 12.0
+      },
+      "generation_time_ms": 0.29146671295166016,
+      "response_timezone": "Asia/Kolkata",
+      "utc_offset_seconds": 19800,
+      "current_timestamp": "2026-11-23T20:15",
+      "current_interval_seconds": 900,
+      "conclusion": "VERIFIED_FOR_TESTING: Open-Meteo Weather Forecast API returned HTTP 200 OK (latency: 0.6831s) with 168 hourly forecast steps (7 days) and model-estimated current conditions across all 11 required variables with 0 null values. Commercial access requires separate confirmation."
+    },
+    "weatherapi": {
+      "provider": "WeatherAPI.com",
+      "role_candidate": "Secondary Weather Candidate (Commercial Freemium API)",
+      "target_location": {
+        "city": "Chennai",
+        "state": "Tamil Nadu",
+        "country": "India",
+        "latitude": 13.0827,
+        "longitude": 80.2707,
+        "query_format": "13.0827,80.2707"
+      },
+      "classification": "AUTHENTICATION_REQUIRED",
+      "api_base_url": "https://api.weatherapi.com/v1",
+      "api_key_configured": false,
+      "api_key_source": "Environment variable WEATHERAPI_KEY",
+      "http_status": 401,
+      "latency_seconds": 0.426,
+      "official_specifications": {
+        "free_tier_limits": "100,000 requests per month",
+        "free_plan_forecast_horizon": "Up to 3 days (72 hours)",
+        "paid_forecast_horizons": "Starter: 7 days, Pro+: 14 days, Business/Enterprise: up to 300-365 days",
+        "endpoints": {
+          "current": "/v1/current.json",
+          "forecast": "/v1/forecast.json",
+          "history": "/v1/history.json (1 past day on free tier)"
+        },
+        "parameters_supported": [
+          "temperature_c",
+          "relative_humidity",
+          "feelslike_c",
+          "precip_mm",
+          "wind_kph",
+          "wind_degree",
+          "wind_gust_kph",
+          "pressure_mb",
+          "cloud",
+          "vis_km"
+        ],
+        "commercial_usage": "Permitted on free tier subject to official terms",
+        "attribution_requirement": "Free-plan users must credit WeatherAPI.com by name or brand logo as the source of the data."
+      },
+      "data_classification": {
+        "current_weather": "Aggregated real-time station & model estimate",
+        "forecast_weather": "Atmospheric numerical weather prediction",
+        "physical_station_observation": false
+      },
+      "limitations": [
+        "Free tier is strictly restricted to a 3-day forecast horizon (72 hours).",
+        "Authentication is strictly mandatory; unauthenticated calls are rejected with HTTP 401 code 1002.",
+        "Model details and ensemble data are proprietary and restricted to the Business plan ($65/mo).",
+        "WEATHERAPI_KEY environment variable is not configured."
+      ],
+      "auth_probe_response": {
+        "status_code": 401,
+        "response_body": {
+          "error": {
+            "code": 1002,
+            "message": "API key is invalid or not provided."
+          }
+        }
+      },
+      "conclusion": "AUTHENTICATION_REQUIRED: WeatherAPI.com API connectivity was confirmed (returned HTTP 401 Unauthorized as expected without credentials: code 1002 'API key is invalid or not provided'). Free-plan users must credit WeatherAPI.com by name or brand logo as the source of the data. Live telemetry remains pending key provisioning."
+    },
+    "openweather": {
+      "provider": "OpenWeather (One Call API 4.0)",
+      "role_candidate": "Pay-as-you-call High-Resolution Candidate",
+      "target_location": {
+        "city": "Chennai",
+        "state": "Tamil Nadu",
+        "country": "India",
+        "latitude": 13.0827,
+        "longitude": 80.2707
+      },
+      "classification": "AUTHENTICATION_REQUIRED",
+      "api_base_url": "https://api.openweathermap.org/data/4.0/onecall",
+      "api_key_configured": false,
+      "api_key_source": "Environment variable OPENWEATHER_API_KEY",
+      "http_status": 401,
+      "latency_seconds": 0.2044,
+      "executed_probe_request": "GET https://api.openweathermap.org/data/4.0/onecall?lat=13.0827&lon=80.2707",
+      "executed_probe_result": "HTTP 401 Unauthorized (unauthenticated gateway challenge confirmed)",
+      "payment_requirement_status": "NOT_VERIFIED",
+      "official_specifications": {
+        "api_version": "One Call API 4.0 (Modular timeline architecture)",
+        "free_call_allowance": "First 1,000 API calls per day free under the One Call by Call plan",
+        "overage_pricing": "$0.0015 USD per additional billable call ($0.15 USD per 100 calls) above 1,000/day",
+        "daily_reset": "00:00 UTC",
+        "account_rate_limits": "Default daily account request limits and volume throttling are configured and documented separately from the 1,000 free-call allowance.",
+        "credit_card_registration_requirement": "NOT_VERIFIED (Official documentation establishes the 'One Call by Call' plan subscription structure, but whether credit-card registration is mandatory at initial registration or only upon incurring billable overages is not verified).",
+        "actual_modular_endpoints": {
+          "current": "/data/4.0/onecall/current (real-time conditions; unverified live)",
+          "timeline_1min": "/data/4.0/onecall/timeline/1min (next 60 minutes minute-by-minute precipitation; unverified live)",
+          "timeline_15min": "/data/4.0/onecall/timeline/15min (next 48 hours at 15-minute resolution; unverified live)",
+          "timeline_1h": "/data/4.0/onecall/timeline/1h (48-hour hourly forecast + 47+ years history; unverified live)",
+          "timeline_1day": "/data/4.0/onecall/timeline/1day (up to 1.5 years daily forecast + 47+ years history; unverified live)",
+          "alert": "/data/4.0/onecall/alert/{id} (national government meteorological warnings; unverified live)"
+        },
+        "meteorological_model": "OWHL™ (OpenWeather Hyper-Local Forecasting Model) refreshed every 10 minutes",
+        "spatial_resolution": "Machine learning downscaling to approximately 500 m to 2 km grid scale based on NOAA GFS and ECMWF inputs",
+        "attribution_requirement": "Mandatory attribution: 'Weather data provided by OpenWeather'"
+      },
+      "data_classification": {
+        "current_weather": "Model-estimated downscaling (OWHL™)",
+        "forecast_weather": "Atmospheric numerical simulation and timeline forecast",
+        "physical_station_observation": false
+      },
+      "limitations": [
+        "Authentication is strictly mandatory; unauthenticated calls are rejected with HTTP 401.",
+        "The generic endpoint probe executed confirmed authentication enforcement, but modular timeline endpoints (/current, /timeline/1h, etc.) remain unverified without valid credentials.",
+        "Timeline pagination billing: Extended historical and forecast timeline endpoints use pagination, where each page request (/next, /prev) counts as a separate billable API call.",
+        "Payment/credit-card requirements are NOT_VERIFIED.",
+        "OPENWEATHER_API_KEY environment variable is not configured."
+      ],
+      "auth_probe_response": {
+        "status_code": 401,
+        "response_body": {
+          "cod": 401,
+          "message": "Please note that using One Call 4.0 requires a separate subscription to the One Call by Call plan. Learn more here https://openweathermap.org/price. If you have a valid subscription to the One Call by Call plan, but still receive this error, then please see https://openweathermap.org/faq#error401 for more info."
+        }
+      },
+      "conclusion": "AUTHENTICATION_REQUIRED: Executed unauthenticated probe to OpenWeather One Call 4.0 gateway and confirmed HTTP 401 Unauthorized in 0.2044s. The API provides a first 1,000 free calls/day allowance, with additional calls at $0.0015 each; account rate limits are managed separately. Payment requirements are NOT_VERIFIED. Live modular timeline endpoints remain unverified pending key provisioning."
+    }
+  }
+}
