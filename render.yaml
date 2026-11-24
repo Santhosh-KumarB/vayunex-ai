@@ -22,11 +22,3 @@ services:
         value: 0.0.0.0
       - key: CORS_ORIGINS
         value: '["https://vayunex.ai", "https://vayunex-ai.vercel.app"]'
-      - key: GEMINI_API_KEY
-        sync: false # Set securely in Render dashboard
-      - key: SUPABASE_URL
-        sync: false # Set securely in Render dashboard
-      - key: SUPABASE_ANON_KEY
-        sync: false # Set securely in Render dashboard
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false # Set securely in Render dashboard
