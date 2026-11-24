@@ -20,7 +20,11 @@ import {
   ReportStatus,
 } from "../types";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1"
+    ? "https://vayunex-backend.onrender.com"
+    : "http://localhost:8000");
 
 /**
  * Check backend health status
