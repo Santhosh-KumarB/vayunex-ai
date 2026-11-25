@@ -81,6 +81,13 @@ class AirQualityResponse(BaseModel):
     regulatory_disclaimer: str = Field(
         default="Notice: Model-estimated current values reflect atmospheric chemistry simulations. They do NOT constitute official 24-hour Continuous Ambient Air Quality Monitoring (CAAQMS) regulatory station measurements published by CPCB or TNPCB."
     )
+    data_status: Literal["LIVE", "CACHED", "STALE", "UPSTREAM_UNAVAILABLE"] = Field(
+        default="LIVE",
+        description="Telemetry freshness status: LIVE, CACHED, STALE, or UPSTREAM_UNAVAILABLE."
+    )
+    is_stale: bool = Field(default=False, description="True if serving expired cache after upstream failure.")
+    cache_age_seconds: Optional[int] = Field(default=None, description="Age of cached payload in seconds.")
+    status_message: Optional[str] = Field(default=None, description="Human-readable telemetry status or degradation notice.")
 
 
 class WeatherCurrent(BaseModel):
@@ -124,6 +131,13 @@ class WeatherResponse(BaseModel):
     current_units: Dict[str, str] = Field(default_factory=dict)
     hourly: Optional[WeatherHourlyForecast] = None
     attribution: str = Field(default="Weather data provided by Open-Meteo under CC BY 4.0.")
+    data_status: Literal["LIVE", "CACHED", "STALE", "UPSTREAM_UNAVAILABLE"] = Field(
+        default="LIVE",
+        description="Telemetry freshness status: LIVE, CACHED, STALE, or UPSTREAM_UNAVAILABLE."
+    )
+    is_stale: bool = Field(default=False, description="True if serving expired cache after upstream failure.")
+    cache_age_seconds: Optional[int] = Field(default=None, description="Age of cached payload in seconds.")
+    status_message: Optional[str] = Field(default=None, description="Human-readable telemetry status or degradation notice.")
 
 
 class SafetyTriggerStatus(BaseModel):
@@ -148,3 +162,10 @@ class EnvironmentalOverview(BaseModel):
     safety_trigger: SafetyTriggerStatus
     cached: bool = Field(default=False, description="Whether this response was served from memory cache")
     cache_ttl_remaining_seconds: Optional[int] = None
+    data_status: Literal["LIVE", "CACHED", "STALE", "UPSTREAM_UNAVAILABLE"] = Field(
+        default="LIVE",
+        description="Overall telemetry status: LIVE, CACHED, STALE, or UPSTREAM_UNAVAILABLE."
+    )
+    is_stale: bool = Field(default=False, description="True if any underlying telemetry came from expired stale cache.")
+    cache_age_seconds: Optional[int] = Field(default=None, description="Age of cached telemetry in seconds.")
+    status_message: Optional[str] = Field(default=None, description="Human-readable telemetry status or degradation notice.")
