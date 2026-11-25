@@ -12,8 +12,9 @@ import os
 import json
 import math
 import time
+import asyncio
 import logging
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple, Literal
 from datetime import datetime, timezone
 import httpx
 from fastapi import HTTPException, status
@@ -43,13 +44,39 @@ DEFAULT_TIMEZONE = "Asia/Kolkata"
 OPEN_METEO_AQ_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 OPEN_METEO_WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
 
-# Cache Configuration
-CACHE_TTL_SECONDS = 600  # 10 minutes cache window
+# Cache Configuration (15 minutes default, configurable via env)
+CACHE_TTL_SECONDS = int(os.getenv("ENVIRONMENTAL_CACHE_TTL_SECONDS", "900"))
 
 # In-memory Caches: key -> (timestamp, data_dict)
 _AQ_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _WEATHER_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _STATIONS_CATALOG: List[Dict[str, Any]] = []
+# Coalescing locks keyed by (event_loop_id, provider, cache_key)
+_REQUEST_LOCKS: Dict[Tuple[int, str, str], asyncio.Lock] = {}
+
+
+def _get_coalesce_lock(provider: str, key: str) -> asyncio.Lock:
+    """Returns an asyncio.Lock scoped to the active event loop, provider, and location key."""
+    loop_id = id(asyncio.get_running_loop())
+    lock_key = (loop_id, provider, key)
+    lock = _REQUEST_LOCKS.get(lock_key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _REQUEST_LOCKS[lock_key] = lock
+    return lock
+
+
+def _parse_retry_after(header_value: Optional[str], max_delay: float) -> Optional[float]:
+    """Parses numeric Retry-After seconds, bounded to [0.1, max_delay]."""
+    if not header_value:
+        return None
+    try:
+        seconds = float(header_value.strip())
+        if seconds <= 0:
+            return 0.1
+        return min(seconds, max_delay)
+    except (ValueError, TypeError):
+        return None
 
 
 def _cache_key(lat: float, lon: float) -> str:
@@ -139,9 +166,11 @@ class EnvironmentalService:
         connect_timeout: float = 5.0,
         read_timeout: float = 10.0,
         max_retries: int = 2,
+        max_retry_delay_seconds: float = 5.0,
     ):
         self.timeout = httpx.Timeout(read_timeout, connect=connect_timeout)
         self.max_retries = max_retries
+        self.max_retry_delay_seconds = max_retry_delay_seconds
 
     async def _execute_with_retry(
         self,
@@ -149,39 +178,64 @@ class EnvironmentalService:
         url: str,
         params: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Executes GET request with bounded retries and exponential backoff."""
-        last_error = None
+        """Executes GET request with bounded async retries, Retry-After support, and exponential backoff."""
+        last_error: Optional[HTTPException] = None
         for attempt in range(self.max_retries + 1):
+            retry_delay: Optional[float] = None
             try:
                 response = await client.get(url, params=params, timeout=self.timeout)
                 if response.status_code == 200:
                     return response.json()
+                elif response.status_code == 429:
+                    retry_after = _parse_retry_after(
+                        response.headers.get("Retry-After"),
+                        self.max_retry_delay_seconds,
+                    )
+                    retry_delay = (
+                        retry_after
+                        if retry_after is not None
+                        else min(0.5 * (2 ** attempt), self.max_retry_delay_seconds)
+                    )
+                    logger.warning(
+                        "Provider %s returned HTTP 429 (attempt %d/%d); backing off %.2fs.",
+                        url,
+                        attempt + 1,
+                        self.max_retries + 1,
+                        retry_delay,
+                    )
+                    last_error = HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Upstream environmental provider rate-limited (HTTP 429).",
+                    )
                 elif response.status_code >= 500:
+                    retry_delay = min(0.5 * (2 ** attempt), self.max_retry_delay_seconds)
                     logger.warning("Provider %s returned HTTP %d, retrying...", url, response.status_code)
                     last_error = HTTPException(
                         status_code=status.HTTP_502_BAD_GATEWAY,
-                        detail="Upstream environmental provider returned a transient server error."
+                        detail="Upstream environmental provider returned a transient server error.",
                     )
                 else:
                     logger.error("Provider %s returned non-retryable HTTP %d: %s", url, response.status_code, response.text)
                     raise HTTPException(
                         status_code=status.HTTP_502_BAD_GATEWAY,
-                        detail=f"Upstream environmental provider returned HTTP {response.status_code}."
+                        detail=f"Upstream environmental provider returned HTTP {response.status_code}.",
                     )
             except httpx.RequestError as exc:
+                retry_delay = min(0.5 * (2 ** attempt), self.max_retry_delay_seconds)
                 logger.warning("Network error on attempt %d for %s: %s", attempt + 1, url, type(exc).__name__)
                 last_error = HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Upstream environmental provider is currently unreachable."
+                    detail="Upstream environmental provider is currently unreachable.",
                 )
 
             if attempt < self.max_retries:
-                await httpx.AsyncClient().aclose()  # yield control
-                time.sleep(0.5 * (2 ** attempt))
+                await asyncio.sleep(
+                    retry_delay if retry_delay is not None else min(0.5 * (2 ** attempt), self.max_retry_delay_seconds)
+                )
 
         raise last_error or HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Failed to retrieve environmental data after retries."
+            detail="Failed to retrieve environmental data after retries.",
         )
 
     async def get_air_quality(
@@ -196,9 +250,18 @@ class EnvironmentalService:
 
         if not force_refresh and key in _AQ_CACHE:
             cached_time, cached_payload = _AQ_CACHE[key]
-            if now - cached_time < CACHE_TTL_SECONDS:
-                logger.debug("Serving air quality for %s from in-memory cache.", key)
-                return self._build_aq_response(latitude, longitude, cached_payload)
+            age = int(max(0, now - cached_time))
+            if age < CACHE_TTL_SECONDS:
+                logger.debug("Serving air quality for %s from in-memory cache (%ds old).", key, age)
+                return self._build_aq_response(
+                    latitude,
+                    longitude,
+                    cached_payload,
+                    data_status="CACHED",
+                    is_stale=False,
+                    cache_age_seconds=age,
+                    status_message=f"Served from in-memory cache ({age}s old).",
+                )
 
         pollutants = ["pm2_5", "pm10", "nitrogen_dioxide", "sulphur_dioxide", "ozone", "european_aqi", "us_aqi"]
         params = {
@@ -209,24 +272,62 @@ class EnvironmentalService:
             "timezone": DEFAULT_TIMEZONE,
         }
 
-        async with httpx.AsyncClient(headers={"User-Agent": "VayunexAI-Backend/1.0"}) as client:
-            try:
-                payload = await self._execute_with_retry(client, OPEN_METEO_AQ_URL, params)
-                _AQ_CACHE[key] = (now, payload)
-                return self._build_aq_response(latitude, longitude, payload)
-            except HTTPException:
-                # If cache exists (even if stale), serve it as fallback
-                if key in _AQ_CACHE:
-                    logger.warning("Provider failed; serving stale cached air quality for %s", key)
-                    _, stale_payload = _AQ_CACHE[key]
-                    return self._build_aq_response(latitude, longitude, stale_payload)
-                raise
+        lock = _get_coalesce_lock("aq", key)
+        async with lock:
+            now = time.time()
+            if not force_refresh and key in _AQ_CACHE:
+                cached_time, cached_payload = _AQ_CACHE[key]
+                age = int(max(0, now - cached_time))
+                if age < CACHE_TTL_SECONDS:
+                    logger.debug("Coalesced request served air quality for %s from cache (%ds old).", key, age)
+                    return self._build_aq_response(
+                        latitude,
+                        longitude,
+                        cached_payload,
+                        data_status="CACHED",
+                        is_stale=False,
+                        cache_age_seconds=age,
+                        status_message=f"Served from coalesced in-memory cache ({age}s old).",
+                    )
+
+            async with httpx.AsyncClient(headers={"User-Agent": "VayunexAI-Backend/1.0"}) as client:
+                try:
+                    payload = await self._execute_with_retry(client, OPEN_METEO_AQ_URL, params)
+                    _AQ_CACHE[key] = (time.time(), payload)
+                    return self._build_aq_response(
+                        latitude,
+                        longitude,
+                        payload,
+                        data_status="LIVE",
+                        is_stale=False,
+                        cache_age_seconds=0,
+                    )
+                except HTTPException as exc:
+                    if key in _AQ_CACHE:
+                        cached_time, stale_payload = _AQ_CACHE[key]
+                        age = int(max(0, time.time() - cached_time))
+                        logger.warning("Provider failed (%s); serving stale cached air quality (%ds old) for %s", exc.detail, age, key)
+                        return self._build_aq_response(
+                            latitude,
+                            longitude,
+                            stale_payload,
+                            data_status="STALE",
+                            is_stale=True,
+                            cache_age_seconds=age,
+                            status_message=f"Upstream unavailable ({exc.detail}); serving stale cached telemetry ({age}s old).",
+                        )
+                    logger.error("Provider failed (%s) with no cache for %s; returning UPSTREAM_UNAVAILABLE.", exc.detail, key)
+                    return self._build_unavailable_aq_response(latitude, longitude, exc.detail)
 
     def _build_aq_response(
         self,
         lat: float,
         lon: float,
         payload: Dict[str, Any],
+        data_status: Literal["LIVE", "CACHED", "STALE", "UPSTREAM_UNAVAILABLE"] = "LIVE",
+        is_stale: bool = False,
+        cache_age_seconds: Optional[int] = None,
+        status_message: Optional[str] = None,
     ) -> AirQualityResponse:
         current_data = payload.get("current", {})
         current_units = payload.get("current_units", {})
@@ -279,6 +380,38 @@ class EnvironmentalService:
             current=current,
             current_units=current_units,
             hourly=hourly,
+            data_status=data_status,
+            is_stale=is_stale,
+            cache_age_seconds=cache_age_seconds,
+            status_message=status_message,
+        )
+
+    def _build_unavailable_aq_response(
+        self,
+        lat: float,
+        lon: float,
+        reason: str,
+    ) -> AirQualityResponse:
+        """Returns a structured UPSTREAM_UNAVAILABLE response with null measurements (zero fabricated values)."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        return AirQualityResponse(
+            provider="Open-Meteo Air Quality API",
+            data_classification="MODEL_DERIVED_ESTIMATE",
+            is_ground_observation=False,
+            target_location=Coordinates(latitude=lat, longitude=lon),
+            resolved_grid_coordinates=None,
+            timezone=DEFAULT_TIMEZONE,
+            retrieval_timestamp=now_iso,
+            current=AirQualityCurrent(
+                time=now_iso,
+                cpcb_category_estimate="Unavailable",
+            ),
+            current_units={},
+            hourly=None,
+            data_status="UPSTREAM_UNAVAILABLE",
+            is_stale=False,
+            cache_age_seconds=None,
+            status_message=f"Live air-quality telemetry unavailable ({reason}). No readings were fabricated.",
         )
 
     async def get_weather(
@@ -293,9 +426,18 @@ class EnvironmentalService:
 
         if not force_refresh and key in _WEATHER_CACHE:
             cached_time, cached_payload = _WEATHER_CACHE[key]
-            if now - cached_time < CACHE_TTL_SECONDS:
-                logger.debug("Serving weather for %s from in-memory cache.", key)
-                return self._build_weather_response(latitude, longitude, cached_payload)
+            age = int(max(0, now - cached_time))
+            if age < CACHE_TTL_SECONDS:
+                logger.debug("Serving weather for %s from in-memory cache (%ds old).", key, age)
+                return self._build_weather_response(
+                    latitude,
+                    longitude,
+                    cached_payload,
+                    data_status="CACHED",
+                    is_stale=False,
+                    cache_age_seconds=age,
+                    status_message=f"Served from in-memory cache ({age}s old).",
+                )
 
         current_vars = [
             "temperature_2m",
@@ -328,23 +470,62 @@ class EnvironmentalService:
             "timezone": DEFAULT_TIMEZONE,
         }
 
-        async with httpx.AsyncClient(headers={"User-Agent": "VayunexAI-Backend/1.0"}) as client:
-            try:
-                payload = await self._execute_with_retry(client, OPEN_METEO_WEATHER_URL, params)
-                _WEATHER_CACHE[key] = (now, payload)
-                return self._build_weather_response(latitude, longitude, payload)
-            except HTTPException:
-                if key in _WEATHER_CACHE:
-                    logger.warning("Provider failed; serving stale cached weather for %s", key)
-                    _, stale_payload = _WEATHER_CACHE[key]
-                    return self._build_weather_response(latitude, longitude, stale_payload)
-                raise
+        lock = _get_coalesce_lock("weather", key)
+        async with lock:
+            now = time.time()
+            if not force_refresh and key in _WEATHER_CACHE:
+                cached_time, cached_payload = _WEATHER_CACHE[key]
+                age = int(max(0, now - cached_time))
+                if age < CACHE_TTL_SECONDS:
+                    logger.debug("Coalesced request served weather for %s from cache (%ds old).", key, age)
+                    return self._build_weather_response(
+                        latitude,
+                        longitude,
+                        cached_payload,
+                        data_status="CACHED",
+                        is_stale=False,
+                        cache_age_seconds=age,
+                        status_message=f"Served from coalesced in-memory cache ({age}s old).",
+                    )
+
+            async with httpx.AsyncClient(headers={"User-Agent": "VayunexAI-Backend/1.0"}) as client:
+                try:
+                    payload = await self._execute_with_retry(client, OPEN_METEO_WEATHER_URL, params)
+                    _WEATHER_CACHE[key] = (time.time(), payload)
+                    return self._build_weather_response(
+                        latitude,
+                        longitude,
+                        payload,
+                        data_status="LIVE",
+                        is_stale=False,
+                        cache_age_seconds=0,
+                    )
+                except HTTPException as exc:
+                    if key in _WEATHER_CACHE:
+                        cached_time, stale_payload = _WEATHER_CACHE[key]
+                        age = int(max(0, time.time() - cached_time))
+                        logger.warning("Provider failed (%s); serving stale cached weather (%ds old) for %s", exc.detail, age, key)
+                        return self._build_weather_response(
+                            latitude,
+                            longitude,
+                            stale_payload,
+                            data_status="STALE",
+                            is_stale=True,
+                            cache_age_seconds=age,
+                            status_message=f"Upstream unavailable ({exc.detail}); serving stale cached weather ({age}s old).",
+                        )
+                    logger.error("Weather provider failed (%s) with no cache for %s; returning UPSTREAM_UNAVAILABLE.", exc.detail, key)
+                    return self._build_unavailable_weather_response(latitude, longitude, exc.detail)
 
     def _build_weather_response(
         self,
         lat: float,
         lon: float,
         payload: Dict[str, Any],
+        data_status: Literal["LIVE", "CACHED", "STALE", "UPSTREAM_UNAVAILABLE"] = "LIVE",
+        is_stale: bool = False,
+        cache_age_seconds: Optional[int] = None,
+        status_message: Optional[str] = None,
     ) -> WeatherResponse:
         current_data = payload.get("current", {})
         current_units = payload.get("current_units", {})
@@ -397,6 +578,34 @@ class EnvironmentalService:
             current=current,
             current_units=current_units,
             hourly=hourly,
+            data_status=data_status,
+            is_stale=is_stale,
+            cache_age_seconds=cache_age_seconds,
+            status_message=status_message,
+        )
+
+    def _build_unavailable_weather_response(
+        self,
+        lat: float,
+        lon: float,
+        reason: str,
+    ) -> WeatherResponse:
+        """Returns a structured UPSTREAM_UNAVAILABLE weather response with null measurements."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        return WeatherResponse(
+            provider="Open-Meteo Weather Forecast API",
+            data_classification="NUMERICAL_WEATHER_PREDICTION",
+            target_location=Coordinates(latitude=lat, longitude=lon),
+            resolved_grid_coordinates=None,
+            timezone=DEFAULT_TIMEZONE,
+            retrieval_timestamp=now_iso,
+            current=WeatherCurrent(time=now_iso),
+            current_units={},
+            hourly=None,
+            data_status="UPSTREAM_UNAVAILABLE",
+            is_stale=False,
+            cache_age_seconds=None,
+            status_message=f"Live weather telemetry unavailable ({reason}). No readings were fabricated.",
         )
 
     async def get_overview(
@@ -406,17 +615,42 @@ class EnvironmentalService:
     ) -> EnvironmentalOverview:
         """Combines air quality, weather, nearest monitoring station, and safety triggers."""
         key = _cache_key(latitude, longitude)
-        is_cached = key in _AQ_CACHE and key in _WEATHER_CACHE
 
-        aq_res = await self.get_air_quality(latitude, longitude)
-        weather_res = await self.get_weather(latitude, longitude)
+        aq_res, weather_res = await asyncio.gather(
+            self.get_air_quality(latitude, longitude),
+            self.get_weather(latitude, longitude),
+        )
 
         nearest_st = get_nearest_station(latitude, longitude)
 
-        # Evaluate safety protocol
-        # Trigger 3: Internal conservative model precaution (PM2.5 >= 250 µg/m³)
-        pm25 = aq_res.current.pm2_5 or 0.0
-        if pm25 >= 250.0:
+        # Determine aggregate status (never mark stale/unavailable as LIVE)
+        statuses = {aq_res.data_status, weather_res.data_status}
+        if "UPSTREAM_UNAVAILABLE" in statuses:
+            overall_status: Literal["LIVE", "CACHED", "STALE", "UPSTREAM_UNAVAILABLE"] = "UPSTREAM_UNAVAILABLE"
+        elif "STALE" in statuses:
+            overall_status = "STALE"
+        elif "CACHED" in statuses:
+            overall_status = "CACHED"
+        else:
+            overall_status = "LIVE"
+
+        is_stale = aq_res.is_stale or weather_res.is_stale
+        is_cached = overall_status in ("CACHED", "STALE")
+        cache_ages = [a for a in (aq_res.cache_age_seconds, weather_res.cache_age_seconds) if a is not None]
+        cache_age_seconds = max(cache_ages) if (is_cached and cache_ages) else None
+        status_messages = [m for m in (aq_res.status_message, weather_res.status_message) if m]
+        status_message = " | ".join(dict.fromkeys(status_messages)) if status_messages else None
+
+        # Evaluate safety protocol without fabricating readings when unavailable
+        pm25 = aq_res.current.pm2_5
+        if pm25 is None:
+            safety = SafetyTriggerStatus(
+                is_severe_protocol_active=False,
+                trigger_type=None,
+                reason="Live atmospheric telemetry temporarily unavailable; severe particulate threshold cannot be evaluated.",
+                source_type="UPSTREAM_UNAVAILABLE",
+            )
+        elif pm25 >= 250.0:
             safety = SafetyTriggerStatus(
                 is_severe_protocol_active=True,
                 trigger_type="INTERNAL_CONSERVATIVE_MODEL_PRECAUTION",
@@ -432,7 +666,7 @@ class EnvironmentalService:
             )
 
         remaining_ttl = None
-        if key in _AQ_CACHE:
+        if key in _AQ_CACHE and not is_stale and overall_status != "UPSTREAM_UNAVAILABLE":
             ts, _ = _AQ_CACHE[key]
             remaining_ttl = max(0, int(CACHE_TTL_SECONDS - (time.time() - ts)))
 
@@ -448,6 +682,12 @@ class EnvironmentalService:
             safety_trigger=safety,
             cached=is_cached,
             cache_ttl_remaining_seconds=remaining_ttl,
+            data_status=overall_status,
+            air_quality_data_status=aq_res.data_status,
+            weather_data_status=weather_res.data_status,
+            is_stale=is_stale,
+            cache_age_seconds=cache_age_seconds,
+            status_message=status_message,
         )
 
 

@@ -110,18 +110,45 @@ class AIEngineService:
         - Children and elderly with respiratory conditions face compounded risk
         """
         member = request.family_member
-        pm25 = overview.air_quality.pm2_5 or 45.0
-        cpcb_band = overview.air_quality.cpcb_category_estimate or "Moderate"
-        temp_c = overview.weather.temperature_2m or 30.0
-        humidity = overview.weather.relative_humidity_2m or 70.0
+        pm25_raw = overview.air_quality.pm2_5
+        aq_status = getattr(overview, "air_quality_data_status", overview.data_status)
+        weather_status = getattr(overview, "weather_data_status", overview.data_status)
+        is_degraded = aq_status in ("UPSTREAM_UNAVAILABLE", "OFFLINE_FALLBACK") or pm25_raw is None
+        is_weather_degraded = (
+            weather_status in ("UPSTREAM_UNAVAILABLE", "OFFLINE_FALLBACK")
+            or overview.weather.temperature_2m is None
+        )
+        is_stale = overview.is_stale
+        pm25 = pm25_raw if (pm25_raw is not None and not is_degraded) else 45.0
+        cpcb_band = overview.air_quality.cpcb_category_estimate or ("Unavailable" if is_degraded else "Moderate")
+        temp_c = overview.weather.temperature_2m
+        humidity = overview.weather.relative_humidity_2m if overview.weather.relative_humidity_2m is not None else 70.0
         nearest_st = overview.nearest_monitoring_station.name if overview.nearest_monitoring_station else "Chennai Regional Grid"
 
         # Determine urgency and severity
-        is_severe = overview.safety_trigger.is_severe_protocol_active or pm25 >= 120.0
+        is_severe = (not is_degraded) and (
+            overview.safety_trigger.is_severe_protocol_active or (pm25_raw is not None and pm25_raw >= 120.0)
+        )
         has_asthma = any("asthma" in t.lower() for t in member.vulnerability_tags)
         has_copd = any("copd" in t.lower() or "cardio" in t.lower() for t in member.vulnerability_tags)
 
-        if is_severe:
+        if is_degraded:
+            urgency = "high" if (has_asthma or has_copd or member.role == "child") else "advisory"
+            title = f"Precautionary Clean-Air Guidance for {member.name} (Live Telemetry Unavailable)"
+            summary = (
+                f"Live Open-Meteo environmental telemetry for {request.location} is temporarily unavailable. "
+                "Applying conservative Chennai seasonal diurnal precaution without inventing live readings."
+            )
+            action = (
+                f"Schedule '{request.planned_activity}' between 14:00 and 17:00 during Chennai's coastal sea-breeze dispersion window "
+                "and avoid 06:00-09:00 morning thermal inversion peaks. Sensitive individuals should carry a well-fitted N95 mask on arterial roads."
+            )
+            reason = (
+                "Because real-time atmospheric telemetry could not be retrieved from the upstream provider, this advisory relies on "
+                "Chennai's documented coastal boundary-layer cycle (morning inversion trapping vs. afternoon sea-breeze mixing)."
+            )
+            expected_benefit = "Conservative diurnal timing reduces exposure risk during typical morning stagnation hours."
+        elif is_severe:
             urgency = "critical" if (has_asthma or has_copd or member.role == "child") else "high"
             title = f"Severe Air Quality Precaution for {member.name} in {request.location}"
             summary = (
@@ -162,6 +189,19 @@ class AIEngineService:
             reason = f"Atmospheric dispersion is healthy with surface winds and moderate particulate concentration ({pm25:.1f} µg/m³)."
             expected_benefit = "Maximal cardiovascular benefit with minimal pollutant exposure risk."
 
+        extra_assumptions: List[str] = []
+        extra_limitations: List[str] = []
+        if is_degraded:
+            extra_assumptions.append("Upstream air-quality telemetry was unavailable; conservative diurnal baseline rules applied.")
+            extra_limitations.append("Live PM2.5 readings were unavailable during this request; no live measurements were fabricated.")
+        elif is_stale:
+            extra_assumptions.append(f"Environmental context used stale cached telemetry ({overview.cache_age_seconds}s old) due to upstream rate-limiting.")
+
+        if is_weather_degraded and not is_degraded:
+            extra_limitations.append("Live meteorological telemetry (temperature/humidity/wind) was unavailable; advisory uses valid air-quality PM2.5 data without live weather readings.")
+        elif is_weather_degraded and is_degraded:
+            extra_limitations.append("Live meteorological telemetry was also unavailable during this request.")
+
         return AIRecommendationResponse(
             recommendation_id=str(uuid.uuid4()),
             engine_type="DETERMINISTIC_HEURISTIC_FALLBACK",
@@ -172,21 +212,30 @@ class AIEngineService:
             recommended_action=action,
             scientific_reason=reason,
             expected_benefit=expected_benefit,
-            confidence=0.88,
+            confidence=0.65 if is_degraded else (0.82 if is_weather_degraded else 0.88),
             assumptions=[
                 "Assumes indoor spaces provide standard ~30-50% particulate attenuation with closed windows.",
                 f"Environmental data reflects ECMWF CAMS atmospheric model grid resolution (~40 km) for Chennai coordinates ({request.latitude:.4f}, {request.longitude:.4f}).",
-                f"Nearest physical reference CAAQMS monitoring station: {nearest_st}."
+                f"Nearest physical reference CAAQMS monitoring station: {nearest_st}.",
+                *extra_assumptions,
             ],
             limitations=[
                 "Model-estimated PM2.5 does not capture micro-scale roadside exhaust spikes directly behind vehicles.",
-                "This advice is preventative environmental hygiene, not clinical disease management."
+                "This advice is preventative environmental hygiene, not clinical disease management.",
+                *extra_limitations,
             ],
             supporting_environmental_context={
-                "pm2_5_ug_m3": pm25,
+                "data_status": overview.data_status,
+                "air_quality_data_status": aq_status,
+                "weather_data_status": weather_status,
+                "is_stale": is_stale,
+                "cache_age_seconds": overview.cache_age_seconds,
+                "degraded_mode": is_degraded,
+                "weather_degraded": is_weather_degraded,
+                "pm2_5_ug_m3": None if is_degraded else pm25_raw,
                 "pm10_ug_m3": overview.air_quality.pm10,
                 "temperature_c": temp_c,
-                "relative_humidity": humidity,
+                "relative_humidity": overview.weather.relative_humidity_2m,
                 "wind_speed_kmh": overview.weather.wind_speed_10m,
                 "cpcb_category_estimate": cpcb_band,
                 "nearest_station": nearest_st,
@@ -253,7 +302,14 @@ Generate a structured environmental advisory for this user.
         original_exposure = 0.0
         optimized_exposure = 0.0
 
-        hourly_pm25 = (overview.air_quality.pm2_5 or 45.0)
+        aq_status = getattr(overview, "air_quality_data_status", overview.data_status)
+        weather_status = getattr(overview, "weather_data_status", overview.data_status)
+        is_degraded = aq_status in ("UPSTREAM_UNAVAILABLE", "OFFLINE_FALLBACK") or overview.air_quality.pm2_5 is None
+        is_weather_degraded = (
+            weather_status in ("UPSTREAM_UNAVAILABLE", "OFFLINE_FALLBACK")
+            or overview.weather.temperature_2m is None
+        )
+        hourly_pm25 = overview.air_quality.pm2_5 if (overview.air_quality.pm2_5 is not None and not is_degraded) else 45.0
 
         for item in request.original_schedule:
             # Parse start time hour (e.g. "07:00" -> 7)
@@ -326,6 +382,19 @@ Generate a structured environmental advisory for this user.
         else:
             reduction_pct = 0.0
 
+        extra_caveats: List[str] = []
+        rationale_prefix = ""
+        if is_degraded:
+            rationale_prefix = "[Degraded Telemetry Notice: Live Open-Meteo air-quality data was unavailable; relative exposure indices use Chennai's normalized diurnal profile.] "
+            extra_caveats.append("Live air-quality telemetry was unavailable (UPSTREAM_UNAVAILABLE); relative exposure indices reflect modeled diurnal ratios rather than live readings.")
+        elif overview.is_stale:
+            extra_caveats.append(f"Environmental context used stale cached telemetry ({overview.cache_age_seconds}s old) due to upstream rate-limiting.")
+
+        if is_weather_degraded and not is_degraded:
+            extra_caveats.append("Live meteorological telemetry was unavailable; schedule optimization used valid air-quality PM2.5 data without live weather readings.")
+        elif is_weather_degraded and is_degraded:
+            extra_caveats.append("Live meteorological telemetry was also unavailable during this request.")
+
         return DayReplanResponse(
             plan_id=str(uuid.uuid4()),
             engine_type="DETERMINISTIC_HEURISTIC_FALLBACK",
@@ -339,12 +408,13 @@ Generate a structured environmental advisory for this user.
             ],
             optimized_schedule=optimized_activities,
             rationale=(
-                f"Adaptive day replanning identified early morning particulate peaks in Chennai. "
+                f"{rationale_prefix}Adaptive day replanning identified early morning particulate peaks in Chennai. "
                 f"Shifting outdoor activities away from 06:00-09:00 reduces cumulative inhaled fine particulates by approximately {reduction_pct:.0f}%."
             ),
             caveats=[
                 "Assumes consistent atmospheric dispersion during predicted clean-air windows.",
-                "Calculations represent relative environmental exposure indexes, not personal biological doses."
+                "Calculations represent relative environmental exposure indexes, not personal biological doses.",
+                *extra_caveats,
             ],
         )
 
