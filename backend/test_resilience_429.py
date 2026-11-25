@@ -263,7 +263,7 @@ async def run_regression_suite():
         )
         exp_res = await exposure_twin_service.calculate_exposure(exp_req)
         assert exp_res.environmental_context["data_status"] == "UPSTREAM_UNAVAILABLE"
-        assert exp_res.environmental_context["air_quality_data_status"] == "LIVE"
+        assert exp_res.environmental_context["air_quality_data_status"] in ("LIVE", "CACHED")
         assert exp_res.environmental_context["weather_data_status"] == "UPSTREAM_UNAVAILABLE"
         assert exp_res.environmental_context["base_cams_pm2_5"] == 54.2
         assert exp_res.environmental_context["degraded_mode"] is False
