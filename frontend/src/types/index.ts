@@ -87,6 +87,8 @@ export interface SafetyTriggerStatus {
   source_type: string;
 }
 
+export type TelemetryStatus = "LIVE" | "CACHED" | "STALE" | "UPSTREAM_UNAVAILABLE" | "OFFLINE_FALLBACK";
+
 export interface EnvironmentalOverview {
   overview_timestamp: string;
   city: string;
@@ -99,6 +101,10 @@ export interface EnvironmentalOverview {
   safety_trigger: SafetyTriggerStatus;
   cached: boolean;
   cache_ttl_remaining_seconds?: number | null;
+  data_status?: TelemetryStatus;
+  is_stale?: boolean;
+  cache_age_seconds?: number | null;
+  status_message?: string | null;
 }
 
 export interface HealthCheckResponse {

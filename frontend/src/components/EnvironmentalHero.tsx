@@ -25,10 +25,57 @@ export function EnvironmentalHero({
   onOpenFamilyModal,
   onOpenReplanModal,
 }: EnvironmentalHeroProps) {
-  const pm25 = overview.air_quality.pm2_5 ?? 38.5;
-  const rawBand = overview.air_quality.cpcb_category_estimate || "Moderate";
+  const pm25Raw = overview.air_quality.pm2_5 ?? null;
+  const isUnavailable = overview.data_status === "UPSTREAM_UNAVAILABLE" || pm25Raw === null;
+  const pm25 = pm25Raw ?? 38.5;
+  const rawBand = overview.air_quality.cpcb_category_estimate || (isUnavailable ? "Unavailable" : "Moderate");
   const isSevere = overview.safety_trigger.is_severe_protocol_active;
-  const isCached = overview.cached;
+  const dataStatus = overview.data_status ?? (overview.cached ? "CACHED" : "LIVE");
+  const cacheAge = overview.cache_age_seconds;
+
+  const formatAge = (secs?: number | null) => {
+    if (secs === null || secs === undefined) return "";
+    if (secs < 60) return `${secs}s`;
+    return `${Math.round(secs / 60)}m`;
+  };
+
+  const getStatusBadge = () => {
+    switch (dataStatus) {
+      case "LIVE":
+        return {
+          label: "LIVE",
+          classes: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+          dot: "bg-emerald-400 animate-pulse",
+        };
+      case "CACHED":
+        return {
+          label: `CACHED${cacheAge != null ? ` (${formatAge(cacheAge)})` : " (15m TTL)"}`,
+          classes: "bg-slate-800 text-cyan-300 border-cyan-500/30",
+          dot: "bg-cyan-400",
+        };
+      case "STALE":
+        return {
+          label: `STALE CACHE${cacheAge != null ? ` (${formatAge(cacheAge)})` : ""}`,
+          classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+          dot: "bg-amber-400",
+        };
+      case "UPSTREAM_UNAVAILABLE":
+        return {
+          label: "UNAVAILABLE (UPSTREAM)",
+          classes: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+          dot: "bg-rose-400",
+        };
+      case "OFFLINE_FALLBACK":
+      default:
+        return {
+          label: "FALLBACK (OFFLINE)",
+          classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+          dot: "bg-amber-400",
+        };
+    }
+  };
+
+  const statusBadge = getStatusBadge();
 
   // Derive visual indicator styles based on particulate load
   const getBandStyles = (value: number) => {
@@ -106,7 +153,7 @@ export function EnvironmentalHero({
         </div>
 
         {/* Rigorous Data Classification Badge */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 text-cyan-300 border border-cyan-500/30 text-xs font-mono"
             title="Data is generated via ECMWF CAMS atmospheric dispersion model, not from an in-situ ground analyzer."
@@ -116,11 +163,13 @@ export function EnvironmentalHero({
             <span className="text-slate-400">|</span>
             <span className="text-slate-300">Open-Meteo CAMS</span>
           </div>
-          {isCached && (
-            <span className="hidden sm:inline-block px-2.5 py-1 text-[11px] rounded-lg bg-slate-800 text-slate-400 border border-slate-700/60 font-mono">
-              Cached (10m TTL)
-            </span>
-          )}
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] rounded-xl border font-mono font-semibold ${statusBadge.classes}`}
+            title={overview.status_message || `Telemetry status: ${dataStatus}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`} />
+            <span>{statusBadge.label}</span>
+          </span>
         </div>
       </div>
 
@@ -140,11 +189,13 @@ export function EnvironmentalHero({
 
             <div className="flex items-baseline gap-4">
               <div className="text-6xl md:text-7xl font-extrabold tracking-tight text-white font-mono">
-                {pm25.toFixed(1)}
+                {isUnavailable ? "--" : pm25.toFixed(1)}
               </div>
               <div className="flex flex-col">
                 <span className="text-xl md:text-2xl font-bold text-slate-300">µg/m³</span>
-                <span className="text-xs text-slate-400 font-medium">PM2.5 Concentration</span>
+                <span className="text-xs text-slate-400 font-medium">
+                  {isUnavailable ? "Live PM2.5 Temporarily Unavailable" : "PM2.5 Concentration"}
+                </span>
               </div>
             </div>
 
