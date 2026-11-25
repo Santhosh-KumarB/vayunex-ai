@@ -166,6 +166,14 @@ class EnvironmentalOverview(BaseModel):
         default="LIVE",
         description="Overall telemetry status: LIVE, CACHED, STALE, or UPSTREAM_UNAVAILABLE."
     )
+    air_quality_data_status: Literal["LIVE", "CACHED", "STALE", "UPSTREAM_UNAVAILABLE"] = Field(
+        default="LIVE",
+        description="Air-quality-specific telemetry status."
+    )
+    weather_data_status: Literal["LIVE", "CACHED", "STALE", "UPSTREAM_UNAVAILABLE"] = Field(
+        default="LIVE",
+        description="Weather-specific telemetry status."
+    )
     is_stale: bool = Field(default=False, description="True if any underlying telemetry came from expired stale cache.")
     cache_age_seconds: Optional[int] = Field(default=None, description="Age of cached telemetry in seconds.")
     status_message: Optional[str] = Field(default=None, description="Human-readable telemetry status or degradation notice.")

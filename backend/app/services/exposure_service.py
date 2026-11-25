@@ -67,8 +67,14 @@ class ExposureTwinService:
         )
 
         pm25_raw = overview.air_quality.pm2_5
-        is_degraded = overview.data_status == "UPSTREAM_UNAVAILABLE" or pm25_raw is None
-        base_pm25 = pm25_raw if pm25_raw is not None else 38.5
+        aq_status = getattr(overview, "air_quality_data_status", overview.data_status)
+        weather_status = getattr(overview, "weather_data_status", overview.data_status)
+        is_degraded = aq_status in ("UPSTREAM_UNAVAILABLE", "OFFLINE_FALLBACK") or pm25_raw is None
+        is_weather_degraded = (
+            weather_status in ("UPSTREAM_UNAVAILABLE", "OFFLINE_FALLBACK")
+            or overview.weather.temperature_2m is None
+        )
+        base_pm25 = pm25_raw if (pm25_raw is not None and not is_degraded) else 38.5
         role = request.member_role if request.member_role in self.VENTILATION_RATES else "adult"
         rates = self.VENTILATION_RATES[role]
 
@@ -196,10 +202,13 @@ class ExposureTwinService:
             hourly_trend=hourly_trend,
             environmental_context={
                 "data_status": overview.data_status,
+                "air_quality_data_status": aq_status,
+                "weather_data_status": weather_status,
                 "is_stale": overview.is_stale,
                 "cache_age_seconds": overview.cache_age_seconds,
                 "degraded_mode": is_degraded,
-                "base_cams_pm2_5": pm25_raw,
+                "weather_degraded": is_weather_degraded,
+                "base_cams_pm2_5": None if is_degraded else pm25_raw,
                 "reference_baseline_pm2_5": 38.5 if is_degraded else None,
                 "temperature_2m": overview.weather.temperature_2m,
                 "relative_humidity_2m": overview.weather.relative_humidity_2m,
@@ -217,13 +226,18 @@ class ExposureTwinService:
                 "Model Uncertainty: Estimated uncertainty range is ±35% to 50% due to hyper-local roadside exhaust gradients, micro-scale wind eddies, and personal physiological respiration differences.",
                 "Non-Medical Boundary: Model estimates provide lifestyle exposure intelligence only; they do not represent clinical medical diagnoses or in-vivo biomarker measurements.",
                 *(
-                    ["Degraded Telemetry Notice: Live Open-Meteo data was unavailable (UPSTREAM_UNAVAILABLE); calculations use a conservative Chennai reference baseline (38.5 µg/m³) rather than live measurements."]
+                    ["Degraded Telemetry Notice: Live Open-Meteo air-quality data was unavailable; calculations use a conservative Chennai reference baseline (38.5 µg/m³) rather than live measurements."]
                     if is_degraded
                     else (
                         [f"Stale Cache Notice: Environmental context used stale cached telemetry ({overview.cache_age_seconds}s old) due to upstream rate-limiting."]
                         if overview.is_stale
                         else []
                     )
+                ),
+                *(
+                    ["Weather Telemetry Unavailable: Live meteorological data (temperature/humidity/wind) was unavailable; exposure calculations used valid air-quality PM2.5 data."]
+                    if is_weather_degraded
+                    else []
                 ),
             ],
         )

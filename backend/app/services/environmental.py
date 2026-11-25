@@ -683,6 +683,8 @@ class EnvironmentalService:
             cached=is_cached,
             cache_ttl_remaining_seconds=remaining_ttl,
             data_status=overall_status,
+            air_quality_data_status=aq_res.data_status,
+            weather_data_status=weather_res.data_status,
             is_stale=is_stale,
             cache_age_seconds=cache_age_seconds,
             status_message=status_message,

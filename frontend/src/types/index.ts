@@ -102,6 +102,8 @@ export interface EnvironmentalOverview {
   cached: boolean;
   cache_ttl_remaining_seconds?: number | null;
   data_status?: TelemetryStatus;
+  air_quality_data_status?: TelemetryStatus;
+  weather_data_status?: TelemetryStatus;
   is_stale?: boolean;
   cache_age_seconds?: number | null;
   status_message?: string | null;

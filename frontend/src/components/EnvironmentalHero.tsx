@@ -25,12 +25,22 @@ export function EnvironmentalHero({
   onOpenFamilyModal,
   onOpenReplanModal,
 }: EnvironmentalHeroProps) {
-  const pm25Raw = overview.air_quality.pm2_5 ?? null;
-  const isUnavailable = overview.data_status === "UPSTREAM_UNAVAILABLE" || pm25Raw === null;
-  const pm25 = pm25Raw ?? 38.5;
-  const rawBand = overview.air_quality.cpcb_category_estimate || (isUnavailable ? "Unavailable" : "Moderate");
-  const isSevere = overview.safety_trigger.is_severe_protocol_active;
   const dataStatus = overview.data_status ?? (overview.cached ? "CACHED" : "LIVE");
+  const aqStatus = overview.air_quality_data_status;
+  const isOfflineFallback = dataStatus === "OFFLINE_FALLBACK" || aqStatus === "OFFLINE_FALLBACK";
+  const pm25Raw = overview.air_quality.pm2_5 ?? null;
+  // Treat OFFLINE_FALLBACK, AQ-specific UPSTREAM_UNAVAILABLE, or null PM2.5 as unavailable.
+  // If aggregate data_status is UPSTREAM_UNAVAILABLE (e.g. weather failed) while AQ has a valid reading,
+  // do not hide the valid PM2.5 reading.
+  const isAqUnavailable =
+    isOfflineFallback ||
+    aqStatus === "UPSTREAM_UNAVAILABLE" ||
+    pm25Raw === null;
+  const pm25 = isAqUnavailable ? 0 : pm25Raw;
+  const rawBand = isAqUnavailable
+    ? "Unavailable"
+    : overview.air_quality.cpcb_category_estimate || "Moderate";
+  const isSevere = !isAqUnavailable && overview.safety_trigger.is_severe_protocol_active;
   const cacheAge = overview.cache_age_seconds;
 
   const formatAge = (secs?: number | null) => {
@@ -189,33 +199,55 @@ export function EnvironmentalHero({
 
             <div className="flex items-baseline gap-4">
               <div className="text-6xl md:text-7xl font-extrabold tracking-tight text-white font-mono">
-                {isUnavailable ? "--" : pm25.toFixed(1)}
+                {isAqUnavailable ? "--" : pm25.toFixed(1)}
               </div>
               <div className="flex flex-col">
                 <span className="text-xl md:text-2xl font-bold text-slate-300">µg/m³</span>
                 <span className="text-xs text-slate-400 font-medium">
-                  {isUnavailable ? "Live PM2.5 Temporarily Unavailable" : "PM2.5 Concentration"}
+                  {isAqUnavailable ? "Live PM2.5 Temporarily Unavailable" : "PM2.5 Concentration"}
                 </span>
               </div>
             </div>
 
             {/* Model-Derived Air Quality Band (COMPLIANCE: Never labeled as official CPCB AQI) */}
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <div
-                className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${bandStyles.bgColor} ${bandStyles.textColor} ${bandStyles.borderColor}`}
-              >
-                <span className={`w-2 h-2 rounded-full ${bandStyles.barColor}`} />
-                Model-Derived Air Quality Band: {rawBand}
-              </div>
+            {isAqUnavailable ? (
+              <>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border bg-slate-800/80 text-slate-300 border-slate-700">
+                    <span className="w-2 h-2 rounded-full bg-amber-400" />
+                    Air Quality Band: Unavailable
+                  </div>
+                  <span className="text-xs text-slate-400">
+                    US EPA AQI Equivalent: <strong className="text-slate-300">Unavailable</strong>
+                  </span>
+                </div>
 
-              <span className="text-xs text-slate-400">
-                US EPA AQI Equivalent: <strong className="text-slate-200">{overview.air_quality.us_aqi ?? "N/A"}</strong>
-              </span>
-            </div>
+                <p className="mt-3 text-sm text-amber-200/90 max-w-xl leading-relaxed">
+                  {isOfflineFallback
+                    ? "Backend telemetry is unreachable. Client-side fallback PM2.5 values are suppressed so offline estimates are never presented as live readings."
+                    : "Live air-quality telemetry is temporarily unavailable from Open-Meteo. Model-derived air-quality bands and normal-condition summaries are suppressed."}
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <div
+                    className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${bandStyles.bgColor} ${bandStyles.textColor} ${bandStyles.borderColor}`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${bandStyles.barColor}`} />
+                    Model-Derived Air Quality Band: {rawBand}
+                  </div>
 
-            <p className="mt-3 text-sm text-slate-300 max-w-xl leading-relaxed">
-              {bandStyles.summary}
-            </p>
+                  <span className="text-xs text-slate-400">
+                    US EPA AQI Equivalent: <strong className="text-slate-200">{overview.air_quality.us_aqi ?? "N/A"}</strong>
+                  </span>
+                </div>
+
+                <p className="mt-3 text-sm text-slate-300 max-w-xl leading-relaxed">
+                  {bandStyles.summary}
+                </p>
+              </>
+            )}
           </div>
 
           {/* Nearest Physical Station Callout (COMPLIANCE: Explicitly unavailable live reading) */}
@@ -255,23 +287,33 @@ export function EnvironmentalHero({
           {/* Severe Protocol Status Card */}
           <div
             className={`p-5 rounded-2xl border transition-all ${
-              isSevere
+              isAqUnavailable
+                ? "bg-amber-500/10 border-amber-500/30 text-amber-200"
+                : isSevere
                 ? "bg-red-500/10 border-red-500/30 text-red-200"
                 : "bg-emerald-500/5 border-emerald-500/20 text-slate-200"
             }`}
           >
             <div className="flex items-center gap-2 mb-2">
-              {isSevere ? (
+              {isAqUnavailable ? (
+                <ShieldAlertIcon className="w-5 h-5 text-amber-400" />
+              ) : isSevere ? (
                 <ShieldAlertIcon className="w-5 h-5 text-red-400" />
               ) : (
                 <ShieldCheckIcon className="w-5 h-5 text-emerald-400" />
               )}
               <span className="text-xs font-bold uppercase tracking-wider">
-                {isSevere ? "Severe Pollution Protocol Active" : "Nominal Urban Environmental Protocol"}
+                {isAqUnavailable
+                  ? "Environmental Protocol Status Unavailable"
+                  : isSevere
+                  ? "Severe Pollution Protocol Active"
+                  : "Nominal Urban Environmental Protocol"}
               </span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              {isSevere
+              {isAqUnavailable
+                ? "Live conditions cannot currently be assessed because air-quality telemetry is unavailable. Follow standard conservative urban precautions until live telemetry resumes."
+                : isSevere
                 ? overview.safety_trigger.reason ||
                   "Acute particulate thresholds exceeded. Restrict outdoor physical activities for vulnerable family members."
                 : "Atmospheric boundary layer conditions within manageable baseline parameters. Standard diurnal planning precautions recommended."}

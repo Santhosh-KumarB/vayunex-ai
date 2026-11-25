@@ -403,6 +403,8 @@ function getOfflineOverviewFallback(latitude: number, longitude: number): Enviro
     cached: false,
     cache_ttl_remaining_seconds: null,
     data_status: "OFFLINE_FALLBACK",
+    air_quality_data_status: "OFFLINE_FALLBACK",
+    weather_data_status: "OFFLINE_FALLBACK",
     is_stale: false,
     cache_age_seconds: null,
     status_message: "Backend telemetry unreachable; displaying client-side offline fallback.",

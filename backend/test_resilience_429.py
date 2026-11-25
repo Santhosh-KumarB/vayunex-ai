@@ -223,8 +223,55 @@ async def run_regression_suite():
             assert wx.status_code == 200
             assert wx.json()["data_status"] == "CACHED"
     print("[PASS] 7. Existing FastAPI endpoint contracts verified via ASGI")
+
+    # 8. Partial availability: AQ LIVE while Weather UPSTREAM_UNAVAILABLE
+    _clear_caches()
+    async def partial_upstream(client, url, params):
+        if "air-quality" in url:
+            return MOCK_AQ_PAYLOAD
+        raise env_mod.HTTPException(status_code=503, detail="Weather provider rate-limited (HTTP 429).")
+
+    with patch.object(EnvironmentalService, "_execute_with_retry", side_effect=partial_upstream):
+        fam_req = AIRecommendationRequest(
+            family_member=FamilyMemberProfile(name="Aarav", role="child", age=8, vulnerability_tags=["asthma"]),
+            location="Velachery",
+            planned_activity="Morning football practice",
+        )
+        fam_res = await ai_engine_service.generate_family_advice(fam_req)
+        assert fam_res.supporting_environmental_context["data_status"] == "UPSTREAM_UNAVAILABLE"
+        assert fam_res.supporting_environmental_context["air_quality_data_status"] == "LIVE"
+        assert fam_res.supporting_environmental_context["weather_data_status"] == "UPSTREAM_UNAVAILABLE"
+        assert fam_res.supporting_environmental_context["pm2_5_ug_m3"] == 54.2
+        assert fam_res.supporting_environmental_context["degraded_mode"] is False
+        assert fam_res.supporting_environmental_context["weather_degraded"] is True
+        assert any("meteorological telemetry" in lim.lower() for lim in fam_res.limitations)
+
+        replan_req = DayReplanRequest(
+            profile=FamilyMemberProfile(name="Meera", role="adult", age=34),
+            original_schedule=[
+                ActivityItem(activity_name="Morning Jog", start_time="07:00", duration_minutes=45, is_outdoor=True),
+            ],
+        )
+        replan_res = await ai_engine_service.generate_adaptive_day_plan(replan_req)
+        assert "Degraded Telemetry Notice" not in replan_res.rationale
+        assert any("meteorological telemetry" in c.lower() for c in replan_res.caveats)
+
+        exp_req = ExposureEstimateRequest(
+            member_name="Karthik",
+            member_role="adult",
+            activities=[ExposureActivityInput(activity_name="Walk", start_time="07:30", duration_minutes=30, is_outdoor=True)],
+        )
+        exp_res = await exposure_twin_service.calculate_exposure(exp_req)
+        assert exp_res.environmental_context["data_status"] == "UPSTREAM_UNAVAILABLE"
+        assert exp_res.environmental_context["air_quality_data_status"] == "LIVE"
+        assert exp_res.environmental_context["weather_data_status"] == "UPSTREAM_UNAVAILABLE"
+        assert exp_res.environmental_context["base_cams_pm2_5"] == 54.2
+        assert exp_res.environmental_context["degraded_mode"] is False
+        assert exp_res.environmental_context["weather_degraded"] is True
+        assert any("weather telemetry unavailable" in lim.lower() for lim in exp_res.limitations)
+    print("[PASS] 8. Partial availability (AQ LIVE + Weather UPSTREAM_UNAVAILABLE) verified across AI & Exposure")
     print("=" * 72)
-    print("ALL 7 REGRESSION TESTS PASSED!")
+    print("ALL 8 REGRESSION TESTS PASSED!")
 
 
 if __name__ == "__main__":

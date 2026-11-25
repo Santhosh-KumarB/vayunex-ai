@@ -7,7 +7,8 @@
     "build": "next build --webpack",
     "build:turbo": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "tsc --module commonjs --jsx react-jsx --moduleResolution node --esModuleInterop --skipLibCheck --target ES2017 --outDir .next-test src/__tests__/EnvironmentalHero.test.tsx && node --test .next-test/__tests__/EnvironmentalHero.test.js"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",
