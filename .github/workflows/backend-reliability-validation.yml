@@ -1,6 +1,9 @@
 name: Backend Reliability Validation
 
 on:
+  push:
+    branches:
+      - test/backend-reliability-ci
   workflow_dispatch:
 
 jobs:
